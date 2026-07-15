@@ -1,0 +1,187 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #0B0B14;
+  --color-surface: #141422;
+  --color-card: #1C1C2E;
+  --color-card-hover: #24243A;
+  --color-muted: #9CA3AF;
+  --color-subtle: #D1D5DB;
+  --color-faint: #6B7280;
+  --color-text: #F3F4F6;
+  --color-soft: rgb(255 255 255 / 0.05);
+  --color-soft-strong: rgb(255 255 255 / 0.1);
+  --color-line: rgb(255 255 255 / 0.08);
+  --color-chrome: rgb(11 11 20 / 0.92);
+  --color-accent-from: #6C5CE7;
+  --color-accent-to: #E84393;
+  --font-sans: "Cairo", ui-sans-serif, system-ui, sans-serif;
+  --radius-card: 14px;
+}
+
+:root,
+:root[data-theme="dark"] {
+  --color-bg: #0B0B14;
+  --color-surface: #141422;
+  --color-card: #1C1C2E;
+  --color-card-hover: #24243A;
+  --color-muted: #9CA3AF;
+  --color-subtle: #D1D5DB;
+  --color-faint: #6B7280;
+  --color-text: #F3F4F6;
+  --color-soft: rgb(255 255 255 / 0.05);
+  --color-soft-strong: rgb(255 255 255 / 0.1);
+  --color-line: rgb(255 255 255 / 0.08);
+  --color-chrome: rgb(11 11 20 / 0.92);
+  --page-glow-1: rgb(108 92 231 / 0.18);
+  --page-glow-2: rgb(232 67 147 / 0.12);
+  --card-border: rgb(255 255 255 / 0.06);
+  --btn-ghost-bg: rgb(255 255 255 / 0.06);
+  --btn-ghost-border: rgb(255 255 255 / 0.08);
+  --input-border: rgb(255 255 255 / 0.1);
+  --placeholder: #6B7280;
+  --scrim: rgb(0 0 0 / 0.4);
+  --brand-scrim: linear-gradient(to top, #0B0B14, transparent, rgb(0 0 0 / 0.3));
+}
+
+:root[data-theme="light"] {
+  --color-bg: #F4F2FA;
+  --color-surface: #FFFFFF;
+  --color-card: #FFFFFF;
+  --color-card-hover: #EEEAF8;
+  --color-muted: #6B7280;
+  --color-subtle: #4B5563;
+  --color-faint: #9CA3AF;
+  --color-text: #15131F;
+  --color-soft: rgb(21 19 31 / 0.05);
+  --color-soft-strong: rgb(21 19 31 / 0.1);
+  --color-line: rgb(21 19 31 / 0.1);
+  --color-chrome: rgb(244 242 250 / 0.92);
+  --page-glow-1: rgb(108 92 231 / 0.1);
+  --page-glow-2: rgb(232 67 147 / 0.08);
+  --card-border: rgb(21 19 31 / 0.08);
+  --btn-ghost-bg: rgb(21 19 31 / 0.04);
+  --btn-ghost-border: rgb(21 19 31 / 0.1);
+  --input-border: rgb(21 19 31 / 0.12);
+  --placeholder: #9CA3AF;
+  --scrim: rgb(0 0 0 / 0.35);
+  --brand-scrim: linear-gradient(to top, #F4F2FA, transparent, rgb(0 0 0 / 0.25));
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  background: var(--color-bg);
+  color: var(--color-text);
+  direction: rtl;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.gradient-bg {
+  background: linear-gradient(135deg, var(--color-accent-from), var(--color-accent-to));
+}
+
+.gradient-text {
+  background: linear-gradient(135deg, var(--color-accent-from), var(--color-accent-to));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.page {
+  min-height: 100dvh;
+  padding-bottom: 5.5rem;
+  background:
+    radial-gradient(ellipse 80% 50% at 100% 0%, var(--page-glow-1), transparent),
+    radial-gradient(ellipse 60% 40% at 0% 20%, var(--page-glow-2), transparent),
+    var(--color-bg);
+}
+
+.card {
+  background: var(--color-card);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--card-border);
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, var(--color-accent-from), var(--color-accent-to));
+  color: white;
+  border: none;
+  border-radius: 12px;
+  font-weight: 700;
+  padding: 0.75rem 1.25rem;
+  cursor: pointer;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.btn-primary:hover {
+  opacity: 0.95;
+  transform: translateY(-1px);
+}
+
+.btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.btn-ghost {
+  background: var(--btn-ghost-bg);
+  color: var(--color-text);
+  border: 1px solid var(--btn-ghost-border);
+  border-radius: 12px;
+  font-weight: 600;
+  padding: 0.75rem 1.25rem;
+  cursor: pointer;
+}
+
+.input {
+  width: 100%;
+  background: var(--color-surface);
+  border: 1px solid var(--input-border);
+  border-radius: 12px;
+  padding: 0.85rem 1rem;
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: 0.95rem;
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.input:focus {
+  border-color: var(--color-accent-from);
+}
+
+.input::placeholder {
+  color: var(--placeholder);
+}
+
+.chrome {
+  background: var(--color-chrome);
+  border-color: var(--color-line);
+}
+
+.scrim {
+  background: var(--scrim);
+}
+
+.brand-scrim {
+  background: var(--brand-scrim);
+}
+
+.hide-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.hide-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

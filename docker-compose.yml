@@ -1,0 +1,39 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: xhub-postgres
+    environment:
+      POSTGRES_USER: xhub
+      POSTGRES_PASSWORD: xhub_secret
+      POSTGRES_DB: xhub
+    ports:
+      - "5432:5432"
+    volumes:
+      - xhub_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U xhub -d xhub"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: ./backend
+    container_name: xhub-api
+    environment:
+      DATABASE_URL: postgresql+psycopg2://xhub:xhub_secret@db:5432/xhub
+      SECRET_KEY: change-me-in-production-xhub-2026
+      FRONTEND_URL: http://localhost:5173
+      UPLOAD_DIR: /app/uploads
+      CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+      - xhub_uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  xhub_pgdata:
+  xhub_uploads:
