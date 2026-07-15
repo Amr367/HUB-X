@@ -17,7 +17,7 @@
 ### 1) استنساخ المشروع
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/HUB-X.git
+git clone https://github.com/Amr367/HUB-X.git
 cd HUB-X
 ```
 
