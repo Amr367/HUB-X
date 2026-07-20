@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     ADMIN_VODAFONE_CASH: str = "01000000000"
     ADMIN_INSTAPAY: str = "01000000000"
     ADMIN_EMAIL: str = "admin@students.cu.edu.eg"
+    FIREBASE_CREDENTIALS_PATH: str | None = None
+    FIREBASE_CREDENTIALS_JSON: str | None = None
+    FIREBASE_STORAGE_BUCKET: str | None = None
+
 
     @property
     def is_production(self) -> bool:

@@ -1,5 +1,5 @@
-﻿import { Link } from 'react-router-dom'
-import { Bell, LogIn, LogOut, Moon, ShoppingBag, Store, Shield, Sun } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Bell, LogIn, LogOut, Moon, ShoppingBag, Store, Shield, Sun, Headphones, Mail, Phone } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
 
@@ -40,6 +40,22 @@ export default function ProfilePage() {
           <div className="mt-6 flex flex-col gap-3">
             <Link to="/login" className="btn-primary">تسجيل الدخول</Link>
             <Link to="/onboarding" className="btn-ghost">إنشاء حساب</Link>
+          </div>
+
+          <div className="mt-8 text-start">
+            <h2 className="text-sm font-bold text-muted mb-3 flex items-center gap-2">
+              <Headphones size={16} /> الدعم الفني
+            </h2>
+            <div className="card p-4 space-y-3">
+              <a href="mailto:xhubstudent32@gmail.com" className="flex items-center gap-3 text-sm hover:text-purple-500 transition-colors">
+                <Mail size={16} className="text-purple-400" />
+                <span dir="ltr">xhubstudent32@gmail.com</span>
+              </a>
+              <a href="https://wa.me/201034702065" target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 text-sm hover:text-purple-500 transition-colors">
+                <Phone size={16} className="text-purple-400" />
+                <span dir="ltr">+20 10 34702065</span>
+              </a>
+            </div>
           </div>
         </div>
       </div>
@@ -117,6 +133,23 @@ export default function ProfilePage() {
               </div>
             </Link>
           )}
+
+          <div className="pt-2">
+            <h2 className="text-sm font-bold text-muted mb-3 flex items-center gap-2 px-1">
+              <Headphones size={16} /> الدعم الفني والمساعدة
+            </h2>
+            <div className="card space-y-1 p-2">
+              <a href="mailto:xhubstudent32@gmail.com" className="flex items-center gap-3 p-2 text-sm hover:text-purple-500 transition-colors">
+                <Mail size={16} className="text-purple-400" />
+                <span dir="ltr" className="flex-1 text-start">xhubstudent32@gmail.com</span>
+              </a>
+              <a href="https://wa.me/201034702065" target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 p-2 text-sm hover:text-purple-500 transition-colors">
+                <Phone size={16} className="text-purple-400" />
+                <span dir="ltr" className="flex-1 text-start">+20 10 34702065</span>
+              </a>
+            </div>
+          </div>
+
           <button
             type="button"
             className="card flex w-full items-center gap-3 p-4 text-pink-500"

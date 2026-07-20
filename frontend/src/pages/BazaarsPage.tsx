@@ -23,27 +23,32 @@ export default function BazaarsPage() {
     load().catch(() => setItems([]))
   }, [tab, user])
 
-  async function register(id: number) {
+  async function toggleRegister(bazaar: Bazaar) {
     if (!user) {
       navigate('/onboarding')
       return
     }
-    await api(`/api/bazaars/${id}/register`, { method: 'POST' })
+    if (bazaar.is_registered) {
+      if (!confirm(`إلغاء تسجيلك في بازار "${bazaar.name}"؟`)) return
+      await api(`/api/bazaars/${bazaar.id}/unregister`, { method: 'POST' })
+    } else {
+      await api(`/api/bazaars/${bazaar.id}/register`, { method: 'POST' })
+    }
     await load()
   }
 
   return (
     <div className="page px-4 pt-8">
-      <div className="mx-auto max-w-3xl">
+      <div className="mx-auto max-w-6xl">
         <h1 className="mb-1 text-2xl font-extrabold">البازارات</h1>
         <p className="mb-5 text-sm text-muted">فعاليات وأسواق داخل الجامعات</p>
 
-        <div className="mb-5 flex gap-2">
+        <div className="mb-6 flex max-w-md gap-2">
           <button
             type="button"
             onClick={() => setTab('upcoming')}
             className={`flex-1 rounded-xl py-2 text-sm font-bold ${
-              tab === 'upcoming' ? 'gradient-bg' : 'bg-soft text-subtle'
+              tab === 'upcoming' ? 'gradient-bg text-white' : 'bg-soft text-subtle'
             }`}
           >
             القادمة
@@ -52,41 +57,45 @@ export default function BazaarsPage() {
             type="button"
             onClick={() => setTab('mine')}
             className={`flex-1 rounded-xl py-2 text-sm font-bold ${
-              tab === 'mine' ? 'gradient-bg' : 'bg-soft text-subtle'
+              tab === 'mine' ? 'gradient-bg text-white' : 'bg-soft text-subtle'
             }`}
           >
             تسجيلاتي
           </button>
         </div>
 
-        <div className="space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {items.map((b) => (
-            <article key={b.id} className="card overflow-hidden">
-              <img src={mediaUrl(b.cover_url)} alt="" className="h-36 w-full object-cover" />
-              <div className="space-y-2 p-4">
-                <h2 className="text-lg font-bold">{b.name}</h2>
-                <p className="text-sm text-purple-500">{b.university}</p>
-                <p className="text-xs text-muted">{b.location}</p>
-                <div className="flex flex-wrap gap-3 text-xs text-muted">
-                  <span>{b.event_date}</span>
-                  {b.event_time && <span>{String(b.event_time).slice(0, 5)}</span>}
-                  <span>{b.vendor_count} بائع</span>
+            <article key={b.id} className="card overflow-hidden flex flex-col justify-between hover:border-purple-500/30 transition-all">
+              <div>
+                <img src={mediaUrl(b.cover_url)} alt="" className="h-44 w-full object-cover" />
+                <div className="space-y-2 p-4">
+                  <h2 className="text-lg font-bold">{b.name}</h2>
+                  <p className="text-sm text-purple-400 font-semibold">{b.university}</p>
+                  <p className="text-xs text-muted">{b.location}</p>
+                  <div className="flex flex-wrap gap-3 text-xs text-muted pt-1">
+                    <span>📅 {b.event_date}</span>
+                    {b.event_time && <span>⏰ {String(b.event_time).slice(0, 5)}</span>}
+                    <span>🎪 {b.vendor_count} بائع</span>
+                  </div>
                 </div>
+              </div>
+              <div className="p-4 pt-0">
                 <button
                   type="button"
-                  className={`mt-2 w-full rounded-xl py-2.5 text-sm font-bold ${
-                    b.is_registered ? 'bg-soft-strong text-muted' : 'btn-primary'
+                  className={`w-full rounded-xl py-2.5 text-sm font-bold transition-all ${
+                    b.is_registered ? 'bg-pink-500/20 text-pink-400 hover:bg-pink-500/30 border border-pink-500/30' : 'btn-primary'
                   }`}
-                  disabled={b.is_registered}
-                  onClick={() => register(b.id)}
+                  onClick={() => toggleRegister(b)}
                 >
-                  {b.is_registered ? 'مسجّل' : 'سجّل الآن'}
+                  {b.is_registered ? 'مسجّل ✓ (اضغط لإلغاء التسجيل)' : 'سجّل الآن'}
                 </button>
               </div>
             </article>
           ))}
+
           {!items.length && (
-            <p className="py-10 text-center text-faint">
+            <p className="col-span-full py-12 text-center text-faint">
               {tab === 'mine' ? 'لا توجد تسجيلات بعد' : 'لا توجد بازارات قادمة'}
             </p>
           )}
@@ -94,4 +103,5 @@ export default function BazaarsPage() {
       </div>
     </div>
   )
+
 }

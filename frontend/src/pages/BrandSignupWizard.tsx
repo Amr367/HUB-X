@@ -19,14 +19,42 @@ const steps = ['بياناتك', 'البراند', 'ادفع للإدمن', 'م�
 
 type Pricing = {
   brand_subscription_fee_egp: number
+  pro_monthly_egp: number
+  pro_monthly_base_egp?: number | null
+  pro_monthly_badge?: string | null
+  pro_quarterly_egp: number
+  pro_quarterly_base_egp?: number | null
+  pro_quarterly_badge?: string | null
+  pro_yearly_egp: number
+  pro_yearly_base_egp?: number | null
+  pro_yearly_badge?: string | null
+  premium_monthly_egp: number
+  premium_monthly_base_egp?: number | null
+  premium_monthly_badge?: string | null
+  premium_quarterly_egp: number
+  premium_quarterly_base_egp?: number | null
+  premium_quarterly_badge?: string | null
+  premium_yearly_egp: number
+  premium_yearly_base_egp?: number | null
+  premium_yearly_badge?: string | null
   admin_vodafone_cash?: string | null
   admin_instapay?: string | null
 }
 
+const PlanPrice = ({ egp, base, badge }: { egp?: number, base?: number | null, badge?: string | null }) => (
+  <div className="flex items-center gap-2 mt-1">
+    <p className="font-mono text-sm text-pink-500">{egp} ج.م</p>
+    {base ? <span className="line-through text-xs text-muted">{base}</span> : null}
+    {badge ? <span className="bg-pink-500 text-white text-[10px] px-1.5 py-0.5 rounded font-bold">{badge}</span> : null}
+  </div>
+)
+
 export default function BrandSignupWizard() {
   const [step, setStep] = useState(0)
   const [logoUrl, setLogoUrl] = useState<string | null>(null)
+  const [proofUrl, setProofUrl] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
+  const [uploadingProof, setUploadingProof] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [pricing, setPricing] = useState<Pricing | null>(null)
@@ -41,16 +69,30 @@ export default function BrandSignupWizard() {
     brand_category: 'cosmetics',
     about: '',
     location: '',
+    subscription_plan: 'free',
     subscription_payment_method: 'vodafone_cash' as PaymentMethod,
+    subscription_transfer_number: '',
     subscription_note: '',
   })
-  const { refresh } = useAuth()
+  const { user, refresh } = useAuth()
   const navigate = useNavigate()
   const progress = useMemo(() => ((step + 1) / steps.length) * 100, [step])
 
   useEffect(() => {
     api<Pricing>('/api/subscriptions/pricing').then(setPricing).catch(() => {})
   }, [])
+
+  useEffect(() => {
+    if (user) {
+      setForm((f) => ({
+        ...f,
+        full_name: user.full_name || f.full_name,
+        email: user.email || f.email,
+        university_name: user.university_name || f.university_name,
+        student_id: user.student_id || f.student_id,
+      }))
+    }
+  }, [user])
 
   async function uploadLogo(file: File) {
     setUploading(true)
@@ -59,6 +101,16 @@ export default function BrandSignupWizard() {
       ;(window as unknown as { __xhubLogoFile?: File }).__xhubLogoFile = file
     } finally {
       setUploading(false)
+    }
+  }
+
+  async function uploadProof(file: File) {
+    setUploadingProof(true)
+    try {
+      setProofUrl(URL.createObjectURL(file))
+      ;(window as unknown as { __xhubPaymentFile?: File }).__xhubPaymentFile = file
+    } finally {
+      setUploadingProof(false)
     }
   }
 
@@ -72,33 +124,75 @@ export default function BrandSignupWizard() {
     setError('')
     try {
       const file = (window as unknown as { __xhubLogoFile?: File }).__xhubLogoFile
-      const res = await api<{
-        access_token: string
-        brand: Brand
-        user: User
-        qr_url: string
-        brand_page_url: string
-      }>('/api/auth/register/brand-owner', {
-        method: 'POST',
-        body: JSON.stringify(form),
-      })
-      setToken(res.access_token)
-      let brand = res.brand
-      if (file) {
-        const fd = new FormData()
-        fd.append('file', file)
-        try {
-          const up = await api<{ url: string }>('/api/uploads', { method: 'POST', body: fd })
+      const proofFile = (window as unknown as { __xhubPaymentFile?: File }).__xhubPaymentFile
+
+      if (form.subscription_plan !== 'free') {
+        if (!form.subscription_transfer_number) throw new Error('يجب إدخال الرقم الذي تم التحويل منه')
+        if (!proofFile) throw new Error('يجب إرفاق صورة التحويل (سكرين شوت)')
+      }
+      
+      let brand: Brand;
+      let qr_url = '';
+
+      if (user) {
+        brand = await api<Brand>('/api/subscriptions/apply', {
+          method: 'POST',
+          body: JSON.stringify({
+            brand_name: form.brand_name,
+            brand_category: form.brand_category,
+            university_name: form.university_name,
+            student_id: form.student_id,
+            about: form.about,
+            location: form.location,
+            subscription_plan: form.subscription_plan,
+            subscription_payment_method: form.subscription_plan !== 'free' ? form.subscription_payment_method : null,
+            subscription_transfer_number: form.subscription_plan !== 'free' ? form.subscription_transfer_number : null,
+            subscription_note: form.subscription_note,
+          }),
+        })
+      } else {
+        const res = await api<{
+          access_token: string
+          brand: Brand
+          user: User
+          qr_url: string
+          brand_page_url: string
+        }>('/api/auth/register/brand-owner', {
+          method: 'POST',
+          body: JSON.stringify(form),
+        })
+        setToken(res.access_token)
+        brand = res.brand
+        qr_url = res.qr_url
+      }
+
+      if (file || proofFile) {
+        let patchData: any = {}
+        if (file) {
+          const fd = new FormData()
+          fd.append('file', file)
+          try {
+            const up = await api<{ url: string }>('/api/uploads', { method: 'POST', body: fd })
+            patchData.logo_url = up.url
+          } catch {}
+        }
+        if (proofFile) {
+          const fd = new FormData()
+          fd.append('file', proofFile)
+          try {
+            const up = await api<{ url: string }>('/api/uploads', { method: 'POST', body: fd })
+            patchData.subscription_payment_proof_url = up.url
+          } catch {}
+        }
+        if (Object.keys(patchData).length > 0) {
           brand = await api<Brand>('/api/brands/me', {
             method: 'PATCH',
-            body: JSON.stringify({ logo_url: up.url }),
+            body: JSON.stringify(patchData),
           })
-        } catch {
-          /* optional */
         }
       }
       await refresh()
-      navigate('/brand-success', { state: { brand, qr_url: res.qr_url } })
+      navigate('/brand-success', { state: { brand, qr_url } })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'فشل التسجيل')
     } finally {
@@ -130,12 +224,16 @@ export default function BrandSignupWizard() {
         <form onSubmit={onSubmit} className="card space-y-3 p-5">
           {step === 0 && (
             <>
-              <Field label="الاسم الكامل" value={form.full_name} onChange={(v) => setForm({ ...form, full_name: v })} required />
-              <Field label="البريد الجامعي" type="email" value={form.email} onChange={(v) => setForm({ ...form, email: v })} required placeholder="name@students.cu.edu.eg" />
-              <Field label="كلمة المرور" type="password" value={form.password} onChange={(v) => setForm({ ...form, password: v })} required />
-              <Field label="تأكيد كلمة المرور" type="password" value={form.password_confirm} onChange={(v) => setForm({ ...form, password_confirm: v })} required />
-              <Field label="اسم الجامعة" value={form.university_name} onChange={(v) => setForm({ ...form, university_name: v })} required />
-              <Field label="الرقم الجامعي" value={form.student_id} onChange={(v) => setForm({ ...form, student_id: v })} required />
+              <Field label="الاسم الكامل" value={form.full_name} onChange={(v) => setForm({ ...form, full_name: v })} required disabled={!!user} />
+              <Field label="البريد الجامعي" type="email" value={form.email} onChange={(v) => setForm({ ...form, email: v })} required placeholder="name@students.cu.edu.eg" disabled={!!user} />
+              {!user && (
+                <>
+                  <Field label="كلمة المرور" type="password" value={form.password} onChange={(v) => setForm({ ...form, password: v })} required />
+                  <Field label="تأكيد كلمة المرور" type="password" value={form.password_confirm} onChange={(v) => setForm({ ...form, password_confirm: v })} required />
+                </>
+              )}
+              <Field label="اسم الجامعة" value={form.university_name} onChange={(v) => setForm({ ...form, university_name: v })} required disabled={!!user?.university_name} />
+              <Field label="الرقم الجامعي" value={form.student_id} onChange={(v) => setForm({ ...form, student_id: v })} required disabled={!!user?.student_id} />
             </>
           )}
 
@@ -165,28 +263,103 @@ export default function BrandSignupWizard() {
           )}
 
           {step === 2 && (
-            <>
+            <div className="space-y-4">
               <div className="rounded-xl bg-purple-500/10 p-4 text-sm">
-                <p className="font-bold text-purple-200">رسوم اشتراك صاحب براند</p>
-                <p className="mt-1 text-lg"><Price value={pricing?.brand_subscription_fee_egp ?? 299} /></p>
-                <p className="mt-2 text-xs text-muted">حوّل المبلغ للإدمن، وبعد ما يؤكد التحويل هنشغّل حسابك كصاحب براند</p>
+                <p className="font-bold text-purple-200">اختر باقة الاشتراك</p>
+                <p className="mt-2 text-xs text-muted">يمكنك البدء مجاناً لمدة شهرين، أو الاشتراك مباشرة</p>
               </div>
-              <label className={`card flex cursor-pointer gap-3 p-4 ${form.subscription_payment_method === 'vodafone_cash' ? 'ring-2 ring-purple-500' : ''}`}>
-                <input type="radio" checked={form.subscription_payment_method === 'vodafone_cash'} onChange={() => setForm({ ...form, subscription_payment_method: 'vodafone_cash' })} />
-                <div>
-                  <p className="font-bold">فودافون كاش</p>
-                  <p className="font-mono text-pink-500">{pricing?.admin_vodafone_cash || '—'}</p>
+
+              <div className="space-y-2">
+                <label className={`card flex cursor-pointer gap-3 p-4 ${form.subscription_plan === 'free' ? 'ring-2 ring-purple-500' : ''}`}>
+                  <input type="radio" checked={form.subscription_plan === 'free'} onChange={() => setForm({ ...form, subscription_plan: 'free' })} />
+                  <div>
+                    <p className="font-bold">تجربة مجانية (Pro)</p>
+                    <p className="text-sm text-pink-500">مجانًا لمدة شهرين</p>
+                  </div>
+                </label>
+
+                {/* Pro Tier Options */}
+                <div className="card space-y-2 p-3">
+                  <p className="font-bold mb-2">باقة Pro</p>
+                  <label className={`flex cursor-pointer gap-3 rounded bg-black/20 p-2 ${form.subscription_plan === 'pro_monthly' ? 'ring-1 ring-purple-500' : ''}`}>
+                    <input type="radio" checked={form.subscription_plan === 'pro_monthly'} onChange={() => setForm({ ...form, subscription_plan: 'pro_monthly' })} />
+                    <div className="flex-1">
+                      <p className="font-bold text-sm">شهري</p>
+                      <PlanPrice egp={pricing?.pro_monthly_egp} base={pricing?.pro_monthly_base_egp} badge={pricing?.pro_monthly_badge} />
+                    </div>
+                  </label>
+                  <label className={`flex cursor-pointer gap-3 rounded bg-black/20 p-2 ${form.subscription_plan === 'pro_quarterly' ? 'ring-1 ring-purple-500' : ''}`}>
+                    <input type="radio" checked={form.subscription_plan === 'pro_quarterly'} onChange={() => setForm({ ...form, subscription_plan: 'pro_quarterly' })} />
+                    <div className="flex-1">
+                      <p className="font-bold text-sm">ربع سنوي</p>
+                      <PlanPrice egp={pricing?.pro_quarterly_egp} base={pricing?.pro_quarterly_base_egp} badge={pricing?.pro_quarterly_badge} />
+                    </div>
+                  </label>
+                  <label className={`flex cursor-pointer gap-3 rounded bg-black/20 p-2 ${form.subscription_plan === 'pro_yearly' ? 'ring-1 ring-purple-500' : ''}`}>
+                    <input type="radio" checked={form.subscription_plan === 'pro_yearly'} onChange={() => setForm({ ...form, subscription_plan: 'pro_yearly' })} />
+                    <div className="flex-1">
+                      <p className="font-bold text-sm">سنوي</p>
+                      <PlanPrice egp={pricing?.pro_yearly_egp} base={pricing?.pro_yearly_base_egp} badge={pricing?.pro_yearly_badge} />
+                    </div>
+                  </label>
                 </div>
-              </label>
-              <label className={`card flex cursor-pointer gap-3 p-4 ${form.subscription_payment_method === 'instapay' ? 'ring-2 ring-purple-500' : ''}`}>
-                <input type="radio" checked={form.subscription_payment_method === 'instapay'} onChange={() => setForm({ ...form, subscription_payment_method: 'instapay' })} />
-                <div>
-                  <p className="font-bold">InstaPay</p>
-                  <p className="font-mono text-pink-500">{pricing?.admin_instapay || '—'}</p>
+
+                {/* Premium Tier Options */}
+                <div className="card space-y-2 p-3">
+                  <p className="font-bold mb-2">باقة أعلى من Pro</p>
+                  <label className={`flex cursor-pointer gap-3 rounded bg-black/20 p-2 ${form.subscription_plan === 'premium_monthly' ? 'ring-1 ring-purple-500' : ''}`}>
+                    <input type="radio" checked={form.subscription_plan === 'premium_monthly'} onChange={() => setForm({ ...form, subscription_plan: 'premium_monthly' })} />
+                    <div className="flex-1">
+                      <p className="font-bold text-sm">شهري</p>
+                      <PlanPrice egp={pricing?.premium_monthly_egp} base={pricing?.premium_monthly_base_egp} badge={pricing?.premium_monthly_badge} />
+                    </div>
+                  </label>
+                  <label className={`flex cursor-pointer gap-3 rounded bg-black/20 p-2 ${form.subscription_plan === 'premium_quarterly' ? 'ring-1 ring-purple-500' : ''}`}>
+                    <input type="radio" checked={form.subscription_plan === 'premium_quarterly'} onChange={() => setForm({ ...form, subscription_plan: 'premium_quarterly' })} />
+                    <div className="flex-1">
+                      <p className="font-bold text-sm">ربع سنوي</p>
+                      <PlanPrice egp={pricing?.premium_quarterly_egp} base={pricing?.premium_quarterly_base_egp} badge={pricing?.premium_quarterly_badge} />
+                    </div>
+                  </label>
+                  <label className={`flex cursor-pointer gap-3 rounded bg-black/20 p-2 ${form.subscription_plan === 'premium_yearly' ? 'ring-1 ring-purple-500' : ''}`}>
+                    <input type="radio" checked={form.subscription_plan === 'premium_yearly'} onChange={() => setForm({ ...form, subscription_plan: 'premium_yearly' })} />
+                    <div className="flex-1">
+                      <p className="font-bold text-sm">سنوي</p>
+                      <PlanPrice egp={pricing?.premium_yearly_egp} base={pricing?.premium_yearly_base_egp} badge={pricing?.premium_yearly_badge} />
+                    </div>
+                  </label>
                 </div>
-              </label>
-              <Field label="ملاحظة التحويل (اختياري)" value={form.subscription_note} onChange={(v) => setForm({ ...form, subscription_note: v })} placeholder="اسم المحوّل / آخر 4 أرقام" />
-            </>
+              </div>
+
+              {form.subscription_plan !== 'free' && (
+                <>
+                  <p className="text-xs text-muted mt-4">حوّل المبلغ للإدمن ثم أدخل ملاحظة التحويل</p>
+                  <label className={`card flex cursor-pointer gap-3 p-4 ${form.subscription_payment_method === 'vodafone_cash' ? 'ring-2 ring-purple-500' : ''}`}>
+                    <input type="radio" checked={form.subscription_payment_method === 'vodafone_cash'} onChange={() => setForm({ ...form, subscription_payment_method: 'vodafone_cash' })} />
+                    <div>
+                      <p className="font-bold">فودافون كاش</p>
+                      <p className="font-mono text-pink-500">{pricing?.admin_vodafone_cash || '—'}</p>
+                    </div>
+                  </label>
+                  <label className={`card flex cursor-pointer gap-3 p-4 ${form.subscription_payment_method === 'instapay' ? 'ring-2 ring-purple-500' : ''}`}>
+                    <input type="radio" checked={form.subscription_payment_method === 'instapay'} onChange={() => setForm({ ...form, subscription_payment_method: 'instapay' })} />
+                    <div>
+                      <p className="font-bold">InstaPay</p>
+                      <p className="font-mono text-pink-500">{pricing?.admin_instapay || '—'}</p>
+                    </div>
+                  </label>
+                  <Field label="الرقم المحول منه (مطلوب)" value={form.subscription_transfer_number} onChange={(v) => setForm({ ...form, subscription_transfer_number: v })} placeholder="مثال: 010xxxxxxxx" />
+                  <Field label="ملاحظة التحويل (اختياري)" value={form.subscription_note} onChange={(v) => setForm({ ...form, subscription_note: v })} placeholder="اسم المحوّل / أي ملاحظات إضافية" />
+                  
+                  <div>
+                    <label className="mb-1 block text-sm font-bold">صورة التحويل (مطلوب)</label>
+                    <input type="file" accept="image/*" className="text-sm border border-white/10 rounded p-2 w-full" onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadProof(f) }} />
+                    {uploadingProof && <p className="text-xs text-muted">جاري الرفع...</p>}
+                    {proofUrl && <img src={proofUrl} alt="" className="mt-2 h-24 object-cover rounded" />}
+                  </div>
+                </>
+              )}
+            </div>
           )}
 
           {step === 3 && (
@@ -194,9 +367,9 @@ export default function BrandSignupWizard() {
               <Row label="الاسم" value={form.full_name} />
               <Row label="البريد" value={form.email} />
               <Row label="البراند" value={form.brand_name} />
-              <Row label="الرسوم" value={`${pricing?.brand_subscription_fee_egp ?? 299} ج.م`} />
-              <Row label="طريقة الدفع" value={form.subscription_payment_method === 'vodafone_cash' ? 'فودافون كاش' : 'InstaPay'} />
-              <Row label="حوّلت إلى" value={payTo || '—'} />
+              <Row label="الباقة" value={form.subscription_plan} />
+              <Row label="طريقة الدفع" value={form.subscription_plan === 'free' ? 'مجانًا' : (form.subscription_payment_method === 'vodafone_cash' ? 'فودافون كاش' : 'InstaPay')} />
+              {form.subscription_plan !== 'free' && <Row label="حوّلت إلى" value={payTo || '—'} />}
             </div>
           )}
 
@@ -216,14 +389,14 @@ export default function BrandSignupWizard() {
 }
 
 function Field({
-  label, value, onChange, type = 'text', required, placeholder,
+  label, value, onChange, type = 'text', required, placeholder, disabled
 }: {
-  label: string; value: string; onChange: (v: string) => void; type?: string; required?: boolean; placeholder?: string
+  label: string; value: string; onChange: (v: string) => void; type?: string; required?: boolean; placeholder?: string; disabled?: boolean
 }) {
   return (
     <div>
       <label className="mb-1 block text-sm text-subtle">{label}</label>
-      <input className="input" type={type} value={value} required={required} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+      <input className="input" type={type} value={value} required={required} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} disabled={disabled} />
     </div>
   )
 }

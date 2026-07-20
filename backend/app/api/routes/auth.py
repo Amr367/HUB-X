@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
+from sqlalchemy.sql import func
 
 from app.core.config import get_settings
 from app.core.database import get_db
@@ -28,9 +29,11 @@ from app.schemas import (
     UserOut,
     BrandOut,
     BrandCreatedOut,
+    FirebaseLoginRequest,
 )
+from app.services.firebase import verify_firebase_id_token
 from app.services.brand_id import generate_brand_code, brand_public_url
-from app.api.routes.admin import get_or_create_platform_settings, admin_pay_destination
+from app.api.routes.admin import get_or_create_platform_settings, admin_pay_destination, get_subscription_fee
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 settings = get_settings()
@@ -102,7 +105,20 @@ def register_brand_owner(payload: RegisterBrandOwner, db: Session = Depends(get_
         i += 1
 
     ps = get_or_create_platform_settings(db)
-    paid_to = admin_pay_destination(ps, payload.subscription_payment_method)
+    fee = get_subscription_fee(ps, payload.subscription_plan)
+
+    if payload.subscription_plan == "free":
+        paid_to = None
+        status = BrandStatus.active
+        kind = "free"
+    else:
+        if not payload.subscription_payment_method:
+            raise HTTPException(400, "يجب اختيار طريقة الدفع")
+        if not payload.subscription_transfer_number:
+            raise HTTPException(400, "يجب إدخال الرقم المحول منه")
+        paid_to = admin_pay_destination(ps, payload.subscription_payment_method)
+        status = BrandStatus.pending_subscription
+        kind = "paid"
 
     user = User(
         full_name=payload.full_name,
@@ -128,11 +144,18 @@ def register_brand_owner(payload: RegisterBrandOwner, db: Session = Depends(get_
         review_count=0,
         brand_code=brand_code,
         contact_email=email,
-        status=BrandStatus.pending_subscription,
-        subscription_fee_egp=ps.brand_subscription_fee_egp,
-        subscription_payment_method=payload.subscription_payment_method,
+        status=status,
+        subscription_plan=payload.subscription_plan,
+        subscription_fee_egp=fee,
+        subscription_payment_method=payload.subscription_payment_method if kind == "paid" else None,
+        subscription_payment_proof_url=payload.subscription_payment_proof_url if kind == "paid" else None,
+        subscription_transfer_number=payload.subscription_transfer_number if kind == "paid" else None,
         subscription_paid_to=paid_to,
         subscription_note=payload.subscription_note,
+        subscription_kind=kind,
+        activated_at=func.now() if status == BrandStatus.active else None,
+        subscription_expires_at=func.now() + timedelta(days=60) if status == BrandStatus.active else None,
+        subscription_days=60 if status == BrandStatus.active else None,
     )
     db.add(brand)
     db.commit()
@@ -169,6 +192,48 @@ def login_form(
     if not user or not verify_password(form.password, user.password_hash):
         raise HTTPException(401, "بيانات الدخول غير صحيحة")
     return TokenOut(access_token=create_access_token(str(user.id)))
+
+
+@router.post("/firebase-login", response_model=TokenOut)
+def firebase_login(payload: FirebaseLoginRequest, db: Session = Depends(get_db)):
+    decoded = verify_firebase_id_token(payload.id_token)
+    if not decoded:
+        raise HTTPException(401, "توكن Google/Firebase غير صالح أو انتهت صلاحيته")
+
+    email = decoded.get("email", "").strip().lower()
+    name = decoded.get("name") or (email.split("@")[0] if "@" in email else "طالب Google")
+
+    if not email:
+        raise HTTPException(400, "لم يتم العثور على بريد إلكتروني في حساب Google")
+
+    # Strict restriction: Must be a university email (.edu.eg) or Admin email
+    if email != settings.ADMIN_EMAIL.lower() and not is_university_email(email):
+        raise HTTPException(
+            400,
+            "عذراً! يجب استخدام حساب Google مسجل بالبريد الجامعي الموثّق فقط (مثل @students.cu.edu.eg أو أي بريد ينتهي بـ .edu.eg)",
+        )
+
+    user = db.query(User).filter(User.email == email).first()
+    if not user:
+        role = UserRole.admin if email == settings.ADMIN_EMAIL.lower() else UserRole.student
+        user = User(
+            full_name=name,
+            email=email,
+            password_hash=hash_password(secrets.token_hex(16)),
+            role=role,
+            fcm_token=payload.fcm_token,
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+    elif payload.fcm_token:
+        user.fcm_token = payload.fcm_token
+        db.commit()
+
+    return TokenOut(access_token=create_access_token(str(user.id)))
+
+
+
 
 
 def _hash_reset_code(code: str) -> str:

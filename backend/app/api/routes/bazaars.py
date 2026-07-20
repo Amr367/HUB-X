@@ -2,9 +2,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.deps import get_current_user, get_optional_user
+from app.core.deps import get_current_user, get_optional_user, require_admin
 from app.models import Bazaar, BazaarRegistration, User
-from app.schemas import BazaarOut
+from app.schemas import BazaarOut, BazaarCreate, BazaarUpdate
 
 router = APIRouter(prefix="/bazaars", tags=["bazaars"])
 
@@ -53,6 +53,60 @@ def list_bazaars(
     return [serialize(b, registered) for b in bazaars]
 
 
+@router.post("", response_model=BazaarOut, dependencies=[Depends(require_admin)])
+def create_bazaar(
+    payload: BazaarCreate,
+    db: Session = Depends(get_db),
+):
+    b = Bazaar(
+        name=payload.name,
+        university=payload.university,
+        location=payload.location,
+        event_date=payload.event_date,
+        event_time=payload.event_time,
+        vendor_count=payload.vendor_count,
+        cover_url=payload.cover_url,
+        description=payload.description,
+    )
+    db.add(b)
+    db.commit()
+    db.refresh(b)
+    return serialize(b, set())
+
+
+@router.put("/{bazaar_id}", response_model=BazaarOut, dependencies=[Depends(require_admin)])
+def update_bazaar(
+    bazaar_id: int,
+    payload: BazaarUpdate,
+    db: Session = Depends(get_db),
+):
+    b = db.get(Bazaar, bazaar_id)
+    if not b:
+        raise HTTPException(404, "البازار غير موجود")
+
+    for field, val in payload.model_dump(exclude_unset=True).items():
+        setattr(b, field, val)
+
+    db.commit()
+    db.refresh(b)
+    return serialize(b, set())
+
+
+@router.delete("/{bazaar_id}", dependencies=[Depends(require_admin)])
+def delete_bazaar(
+    bazaar_id: int,
+    db: Session = Depends(get_db),
+):
+    b = db.get(Bazaar, bazaar_id)
+    if not b:
+        raise HTTPException(404, "البازار غير موجود")
+
+    db.query(BazaarRegistration).filter(BazaarRegistration.bazaar_id == bazaar_id).delete()
+    db.delete(b)
+    db.commit()
+    return {"message": "تم حذف البازار بنجاح"}
+
+
 @router.post("/{bazaar_id}/register", response_model=BazaarOut)
 def register_bazaar(
     bazaar_id: int,
@@ -71,3 +125,21 @@ def register_bazaar(
         db.add(BazaarRegistration(user_id=user.id, bazaar_id=bazaar_id))
         db.commit()
     return serialize(b, {bazaar_id})
+
+
+@router.post("/{bazaar_id}/unregister", response_model=BazaarOut)
+def unregister_bazaar(
+    bazaar_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    b = db.get(Bazaar, bazaar_id)
+    if not b:
+        raise HTTPException(404, "البازار غير موجود")
+    db.query(BazaarRegistration).filter(
+        BazaarRegistration.user_id == user.id, BazaarRegistration.bazaar_id == bazaar_id
+    ).delete()
+    db.commit()
+    return serialize(b, set())
+
+

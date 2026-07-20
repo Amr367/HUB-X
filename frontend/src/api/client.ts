@@ -17,10 +17,16 @@ export async function api<T>(
 
   const res = await fetch(`${API_BASE}${path}`, { ...options, headers })
   if (!res.ok) {
-    let detail = 'حدث خطأ'
+    let detail = 'حدث خطأ غير متوقع'
     try {
       const data = await res.json()
-      detail = typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail)
+      if (typeof data.detail === 'string') {
+        detail = data.detail
+      } else if (Array.isArray(data.detail)) {
+        detail = data.detail.map((e: any) => e.msg || JSON.stringify(e)).join(', ')
+      } else if (data.detail) {
+        detail = JSON.stringify(data.detail)
+      }
     } catch {
       /* ignore */
     }

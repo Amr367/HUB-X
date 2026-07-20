@@ -12,6 +12,7 @@ from app.api.routes import (
     notifications,
     uploads,
     admin,
+    promo_codes,
 )
 
 api_router = APIRouter(prefix="/api")
@@ -26,3 +27,4 @@ api_router.include_router(bazaars.router)
 api_router.include_router(notifications.router)
 api_router.include_router(uploads.router)
 api_router.include_router(admin.router)
+api_router.include_router(promo_codes.router)

@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, mediaUrl } from '../api/client'
 import type { PaymentMethod, Workshop } from '../api/types'
@@ -69,8 +69,15 @@ export default function WorkshopCheckoutPage() {
     <div className="page px-4 pt-8">
       <div className="mx-auto max-w-md">
         <Link to="/workshops" className="text-sm text-muted">← رجوع</Link>
-        <h1 className="mt-3 mb-1 text-2xl font-extrabold">دفع وحجز الكورس</h1>
-        <p className="mb-5 text-sm text-muted">اختر طريقة الدفع لإتمام الحجز</p>
+        <div className="card p-4 space-y-2 mb-4 border border-purple-500/30 bg-purple-500/10">
+          <h3 className="font-bold text-sm text-purple-300">بيانات الحجز المربوطة بحسابك:</h3>
+          <div className="text-xs space-y-1 text-subtle">
+            <p>👤 <strong>الاسم:</strong> {user.full_name}</p>
+            <p>✉️ <strong>البريد الجامعي:</strong> {user.email}</p>
+            {user.phone && <p>📞 <strong>رقم الهاتف:</strong> {user.phone}</p>}
+            {user.university_name && <p>🎓 <strong>الجامعة:</strong> {user.university_name}</p>}
+          </div>
+        </div>
 
         <PaymentFlow
           amount={workshop.price_egp}

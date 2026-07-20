@@ -11,6 +11,7 @@ from app.models import (
     Order,
     OrderItem,
     Product,
+    PromoCode,
     User,
     UserRole,
     OrderStatus,
@@ -65,6 +66,7 @@ def serialize_order(order: Order) -> OrderOut:
         buyer_name=order.user.full_name if order.user else None,
         buyer_email=order.user.email if order.user else None,
         subtotal_egp=order.subtotal_egp,
+        discount_amount_egp=order.discount_amount_egp,
         shipping_fee_egp=order.shipping_fee_egp,
         total_egp=order.total_egp,
         created_at=order.created_at,
@@ -119,8 +121,20 @@ def buy_now(
 
     destination = _wallet_destination(product.brand, payload.payment_method)
     subtotal = round(product.price_egp * payload.quantity, 2)
+    
+    discount_amount = 0.0
+    promo = None
+    if payload.promo_code:
+        code = payload.promo_code.strip().upper()
+        promo = db.query(PromoCode).filter(PromoCode.code == code).first()
+        if not promo or not promo.is_active or (promo.max_uses and promo.used_count >= promo.max_uses):
+            raise HTTPException(400, "كود الخصم غير صحيح أو منتهي")
+        if promo.brand_id and promo.brand_id != product.brand_id:
+            raise HTTPException(400, "كود الخصم لا يسري على هذا البراند")
+        discount_amount = round(subtotal * (promo.discount_percent / 100), 2)
+        
     shipping = brand_shipping_fee(product.brand)
-    total = round(subtotal + shipping, 2)
+    total = round(subtotal - discount_amount + shipping, 2)
 
     order = Order(
         user_id=user.id,
@@ -131,10 +145,16 @@ def buy_now(
         buyer_note=_compose_buyer_note(payload),
         payment_proof_url=payload.payment_proof_url,
         subtotal_egp=subtotal,
+        discount_amount_egp=discount_amount,
+        promo_code_id=promo.id if promo else None,
         shipping_fee_egp=shipping,
         total_egp=total,
     )
     db.add(order)
+    
+    if promo:
+        promo.used_count += 1
+        
     db.flush()
     db.add(
         OrderItem(
@@ -183,6 +203,19 @@ def checkout(
     _require_wallet_proof(payload)
     destination = _wallet_destination(brand, payload.payment_method)
 
+    discount_amount = 0.0
+    promo = None
+    if payload.promo_code:
+        code = payload.promo_code.strip().upper()
+        promo = db.query(PromoCode).filter(PromoCode.code == code).first()
+        if not promo or not promo.is_active or (promo.max_uses and promo.used_count >= promo.max_uses):
+            raise HTTPException(400, "كود الخصم غير صحيح أو منتهي")
+        if promo.brand_id and promo.brand_id != brand.id:
+            raise HTTPException(400, "كود الخصم لا يسري على هذا البراند")
+        discount_amount = round(cart.subtotal_egp * (promo.discount_percent / 100), 2)
+
+    total_egp = round(cart.subtotal_egp - discount_amount + cart.shipping_fee_egp, 2)
+
     order = Order(
         user_id=user.id,
         brand_id=brand.id,
@@ -192,10 +225,16 @@ def checkout(
         buyer_note=_compose_buyer_note(payload),
         payment_proof_url=payload.payment_proof_url,
         subtotal_egp=cart.subtotal_egp,
+        discount_amount_egp=discount_amount,
+        promo_code_id=promo.id if promo else None,
         shipping_fee_egp=cart.shipping_fee_egp,
-        total_egp=cart.total_egp,
+        total_egp=total_egp,
     )
     db.add(order)
+    
+    if promo:
+        promo.used_count += 1
+        
     db.flush()
 
     for item in items:

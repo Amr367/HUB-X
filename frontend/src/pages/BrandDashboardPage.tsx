@@ -2,11 +2,11 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { ExternalLink, Plus, QrCode, Trash2, Upload } from 'lucide-react'
 import { api, mediaUrl } from '../api/client'
-import type { Brand, Order, Product } from '../api/types'
+import type { Brand, Order, Product, PromoCode } from '../api/types'
 import { Price, Stars } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
 
-type Tab = 'orders' | 'products' | 'add' | 'settings'
+type Tab = 'orders' | 'products' | 'add' | 'settings' | 'promo_codes' | 'analytics'
 
 const STATUS_AR: Record<string, string> = {
   pending: 'بانتظار تأكيد الدفع',
@@ -39,6 +39,15 @@ export default function BrandDashboardPage() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [orderBusy, setOrderBusy] = useState<number | null>(null)
+  const [analyticsData, setAnalyticsData] = useState<{ visits: number, followers: number } | null>(null)
+
+  const [promoCodes, setPromoCodes] = useState<PromoCode[]>([])
+  const [promoForm, setPromoForm] = useState({
+    code: '',
+    discount_percent: '',
+    max_uses: '',
+    is_active: true,
+  })
 
   const [productForm, setProductForm] = useState({
     name: '',
@@ -54,6 +63,7 @@ export default function BrandDashboardPage() {
     about: '',
     location: '',
     contact_phone: '',
+    contact_email: '',
     logo_url: '',
     cover_url: '',
     vodafone_cash: '',
@@ -74,6 +84,7 @@ export default function BrandDashboardPage() {
         about: b.about || '',
         location: b.location || '',
         contact_phone: b.contact_phone || '',
+        contact_email: b.contact_email || '',
         logo_url: b.logo_url || '',
         cover_url: b.cover_url || '',
         vodafone_cash: b.vodafone_cash || '',
@@ -86,9 +97,18 @@ export default function BrandDashboardPage() {
         setProducts(list)
         const myOrders = await api<Order[]>('/api/orders/brand/mine')
         setOrders(myOrders)
+        if (b.subscription_plan?.startsWith('premium_')) {
+          try {
+            const myPromos = await api<PromoCode[]>('/api/brands/me/promo-codes')
+            setPromoCodes(myPromos)
+            const data = await api<{ visits: number, followers: number }>('/api/brands/me/analytics')
+            setAnalyticsData(data)
+          } catch (e) {}
+        }
       } else {
         setProducts([])
         setOrders([])
+        setPromoCodes([])
       }
       setProductForm((f) => ({ ...f, category: f.category || b.category }))
     } catch (err) {
@@ -158,6 +178,7 @@ export default function BrandDashboardPage() {
           about: settings.about || null,
           location: settings.location || null,
           contact_phone: settings.contact_phone || null,
+          contact_email: settings.contact_email || null,
           logo_url: settings.logo_url || null,
           cover_url: settings.cover_url || null,
           vodafone_cash: settings.vodafone_cash || null,
@@ -174,6 +195,48 @@ export default function BrandDashboardPage() {
       setError(err instanceof Error ? err.message : 'فشل الحفظ')
     } finally {
       setSavingSettings(false)
+    }
+  }
+
+  async function onSavePromo(e: FormEvent) {
+    e.preventDefault()
+    setError('')
+    try {
+      await api('/api/brands/me/promo-codes', {
+        method: 'POST',
+        body: JSON.stringify({
+          code: promoForm.code,
+          discount_percent: Number(promoForm.discount_percent),
+          max_uses: promoForm.max_uses ? Number(promoForm.max_uses) : null,
+          is_active: promoForm.is_active,
+        }),
+      })
+      setPromoForm({ code: '', discount_percent: '', max_uses: '', is_active: true })
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'فشل إضافة الكود')
+    }
+  }
+
+  async function onTogglePromo(p: PromoCode) {
+    try {
+      await api(`/api/brands/me/promo-codes/${p.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ is_active: !p.is_active }),
+      })
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'فشل التعديل')
+    }
+  }
+
+  async function onDeletePromo(id: number) {
+    if (!confirm('حذف هذا الكود؟')) return
+    try {
+      await api(`/api/brands/me/promo-codes/${id}`, { method: 'DELETE' })
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'لا يمكن حذف كود تم استخدامه')
     }
   }
 
@@ -199,7 +262,7 @@ export default function BrandDashboardPage() {
 
   return (
     <div className="page px-4 pt-8">
-      <div className="mx-auto max-w-3xl">
+      <div className="mx-auto max-w-6xl">
         <div className="mb-5 flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-semibold text-purple-500">داشبورد صاحب البراند</p>
@@ -271,11 +334,12 @@ export default function BrandDashboardPage() {
         <div className="mb-5 flex flex-wrap gap-2">
           {(
             [
-              ['orders', 'الطلبات'],
-              ['products', 'منتجاتي'],
-              ['add', 'إضافة منتج'],
-              ['settings', 'إعدادات'],
-            ] as const
+              ['orders', 'الطلبات'] as const,
+              ['products', 'منتجاتي'] as const,
+              ['add', 'إضافة منتج'] as const,
+              ...(brand.subscription_plan?.startsWith('premium_') ? [['promo_codes', 'أكواد الخصم'] as const, ['analytics', 'التحليلات'] as const] : []),
+              ['settings', 'إعدادات'] as const,
+            ]
           ).map(([id, label]) => (
             <button
               key={id}
@@ -523,6 +587,99 @@ export default function BrandDashboardPage() {
           </form>
         )}
 
+        {tab === 'promo_codes' && (
+          <div className="space-y-4">
+            <form onSubmit={onSavePromo} className="card space-y-3 p-5">
+              <h2 className="font-bold">إضافة كود خصم</h2>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="mb-1 block text-sm text-subtle">الكود (مثال: SUMMER20)</label>
+                  <input
+                    className="input uppercase"
+                    required
+                    value={promoForm.code}
+                    onChange={(e) => setPromoForm({ ...promoForm, code: e.target.value.toUpperCase() })}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm text-subtle">نسبة الخصم %</label>
+                  <input
+                    className="input"
+                    type="number"
+                    min="1"
+                    max="100"
+                    step="0.1"
+                    required
+                    value={promoForm.discount_percent}
+                    onChange={(e) => setPromoForm({ ...promoForm, discount_percent: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm text-subtle">عدد الاستخدامات (اختياري)</label>
+                  <input
+                    className="input"
+                    type="number"
+                    min="1"
+                    placeholder="مفتوح"
+                    value={promoForm.max_uses}
+                    onChange={(e) => setPromoForm({ ...promoForm, max_uses: e.target.value })}
+                  />
+                </div>
+              </div>
+              <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="rounded border-line bg-dark"
+                  checked={promoForm.is_active}
+                  onChange={(e) => setPromoForm({ ...promoForm, is_active: e.target.checked })}
+                />
+                الكود مفعل ومتاح للاستخدام
+              </label>
+              <button className="btn-primary">حفظ الكود</button>
+            </form>
+
+            <div className="space-y-3">
+              {!promoCodes.length && (
+                <div className="card p-8 text-center text-muted">لا توجد أكواد خصم</div>
+              )}
+              {promoCodes.map((p) => (
+                <div key={p.id} className="card flex flex-wrap items-center justify-between gap-3 p-4">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-lg font-bold text-pink-500">{p.code}</span>
+                      <span className="rounded-full bg-soft px-2 py-0.5 text-xs font-semibold text-emerald-400">
+                        خصم {p.discount_percent}%
+                      </span>
+                    </div>
+                    <p className="mt-1 text-sm text-subtle">
+                      تم الاستخدام: {p.used_count} مرات
+                      {p.max_uses ? ` من أصل ${p.max_uses}` : ' (بدون حد أقصى)'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <label className="flex cursor-pointer items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        className="rounded border-line bg-dark"
+                        checked={p.is_active}
+                        onChange={() => onTogglePromo(p)}
+                      />
+                      مفعل
+                    </label>
+                    <button
+                      type="button"
+                      className="rounded-lg bg-soft p-2 text-pink-400 hover:bg-pink-500/10"
+                      onClick={() => onDeletePromo(p.id)}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {tab === 'settings' && (
           <form onSubmit={onSaveSettings} className="card space-y-3 p-5">
             <h2 className="font-bold">إعدادات البراند</h2>
@@ -542,14 +699,28 @@ export default function BrandDashboardPage() {
                 onChange={(e) => setSettings({ ...settings, location: e.target.value })}
               />
             </div>
-            <div>
-              <label className="mb-1 block text-sm">رقم التواصل</label>
-              <input
-                className="input"
-                value={settings.contact_phone}
-                onChange={(e) => setSettings({ ...settings, contact_phone: e.target.value })}
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-sm">رقم الهاتف / الواتساب</label>
+                <input
+                  className="input"
+                  placeholder="01xxxxxxxxx"
+                  value={settings.contact_phone}
+                  onChange={(e) => setSettings({ ...settings, contact_phone: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm">البريد الإلكتروني للتواصل</label>
+                <input
+                  className="input"
+                  type="email"
+                  placeholder="brand@example.com"
+                  value={settings.contact_email}
+                  onChange={(e) => setSettings({ ...settings, contact_email: e.target.value })}
+                />
+              </div>
             </div>
+
 
             <div className="rounded-xl border border-line bg-soft p-4 space-y-3">
               <h3 className="font-bold">الشحن</h3>
@@ -660,6 +831,29 @@ export default function BrandDashboardPage() {
               {savingSettings ? 'جاري الحفظ...' : 'حفظ الإعدادات'}
             </button>
           </form>
+        )}
+
+        {tab === 'analytics' && brand.subscription_plan?.startsWith('premium_') && (
+          <div className="space-y-4">
+            <h2 className="text-xl font-bold">تحليلات البراند</h2>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="card p-6 flex flex-col items-center justify-center text-center">
+                <p className="text-3xl font-extrabold text-blue-500">{analyticsData?.visits || 0}</p>
+                <p className="mt-2 text-sm text-subtle">زيارات البروفايل</p>
+              </div>
+              <div className="card p-6 flex flex-col items-center justify-center text-center">
+                <p className="text-3xl font-extrabold text-pink-500">{analyticsData?.followers || 0}</p>
+                <p className="mt-2 text-sm text-subtle">المتابعين</p>
+              </div>
+            </div>
+            
+            <div className="card p-6 mt-4">
+              <h3 className="font-bold mb-3 text-lg">إشعارات المتابعين</h3>
+              <p className="text-sm text-subtle mb-4">
+                في الوقت الحالي، يتم إرسال إشعارات تلقائية لمتابعيك بمجرد إضافة منتج جديد. يمكنك الاطمئنان إلى أن المتابعين سيكونون على علم بأحدث منتجاتك فوراً.
+              </p>
+            </div>
+          </div>
         )}
       </div>
     </div>

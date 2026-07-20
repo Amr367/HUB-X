@@ -1,4 +1,4 @@
-﻿import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Minus, Plus, Trash2 } from 'lucide-react'
 import { mediaUrl } from '../api/client'
 import { Price } from '../components/ui'
@@ -23,7 +23,7 @@ export default function CartPage() {
 
   return (
     <div className="page px-4 pt-8">
-      <div className="mx-auto max-w-2xl">
+      <div className="mx-auto max-w-5xl">
         <h1 className="mb-5 text-2xl font-extrabold">سلة التسوق</h1>
         {!items.length ? (
           <div className="card p-8 text-center text-muted">
@@ -31,8 +31,8 @@ export default function CartPage() {
             <Link to="/" className="mt-4 block text-pink-400">تصفّح المنتجات</Link>
           </div>
         ) : (
-          <>
-            <div className="space-y-3">
+          <div className="lg:grid lg:grid-cols-3 lg:gap-8 items-start">
+            <div className="lg:col-span-2 space-y-3">
               {items.map((item) => (
                 <div key={item.id} className="card flex gap-3 p-3">
                   <img
@@ -62,30 +62,34 @@ export default function CartPage() {
               ))}
             </div>
 
-            <div className="card mt-5 space-y-2 p-4 text-sm">
-              <div className="flex justify-between text-subtle">
-                <span>المجموع الفرعي</span>
-                <Price value={cart!.subtotal_egp} />
+            <div className="mt-5 lg:mt-0 card p-4 space-y-4">
+              <h3 className="font-bold text-base border-b border-line pb-2">ملخص الحساب</h3>
+              <div className="space-y-2 text-sm">
+                <div className="flex justify-between text-subtle">
+                  <span>المجموع الفرعي</span>
+                  <Price value={cart!.subtotal_egp} />
+                </div>
+                <div className="flex justify-between text-subtle">
+                  <span>الشحن</span>
+                  {cart!.shipping_fee_egp > 0 ? (
+                    <Price value={cart!.shipping_fee_egp} />
+                  ) : (
+                    <span>بدون شحن</span>
+                  )}
+                </div>
+                <div className="flex justify-between border-t border-line pt-2 text-base font-bold">
+                  <span>الإجمالي</span>
+                  <Price value={cart!.total_egp} />
+                </div>
               </div>
-              <div className="flex justify-between text-subtle">
-                <span>الشحن</span>
-                {cart!.shipping_fee_egp > 0 ? (
-                  <Price value={cart!.shipping_fee_egp} />
-                ) : (
-                  <span>بدون شحن</span>
-                )}
-              </div>
-              <div className="flex justify-between border-t border-line pt-2 text-base font-bold">
-                <span>الإجمالي</span>
-                <Price value={cart!.total_egp} />
-              </div>
-            </div>
 
-            <button type="button" className="btn-primary mt-5 w-full" onClick={() => navigate('/checkout')}>
-              ادفع الآن — إتمام الطلب
-            </button>
-          </>
+              <button type="button" className="btn-primary w-full" onClick={() => navigate('/checkout')}>
+                ادفع الآن — إتمام الطلب
+              </button>
+            </div>
+          </div>
         )}
+
       </div>
     </div>
   )

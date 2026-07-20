@@ -66,14 +66,17 @@ class User(Base):
     role: Mapped[UserRole] = mapped_column(Enum(UserRole, native_enum=False), default=UserRole.regular)
     university_name: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     student_id: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    fcm_token: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
 
     brand: Mapped[Optional["Brand"]] = relationship(back_populates="owner", uselist=False)
     cart_items: Mapped[list["CartItem"]] = relationship(back_populates="user")
     wishlist_items: Mapped[list["WishlistItem"]] = relationship(back_populates="user")
     orders: Mapped[list["Order"]] = relationship(back_populates="user")
     notifications: Mapped[list["Notification"]] = relationship(back_populates="user")
-
+    following: Mapped[list["BrandFollower"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    profile_visits: Mapped[list["BrandProfileVisit"]] = relationship(back_populates="user", cascade="all, delete-orphan")
 
 class Brand(Base):
     __tablename__ = "brands"
@@ -94,6 +97,7 @@ class Brand(Base):
     contact_email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     vodafone_cash: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
     instapay_number: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    is_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     offers_shipping: Mapped[bool] = mapped_column(Boolean, default=False)
     shipping_fee_egp: Mapped[float] = mapped_column(Float, default=0.0)
     status: Mapped[BrandStatus] = mapped_column(
@@ -103,19 +107,24 @@ class Brand(Base):
     subscription_payment_method: Mapped[Optional[PaymentMethod]] = mapped_column(
         Enum(PaymentMethod, native_enum=False), nullable=True
     )
-    subscription_paid_to: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
-    subscription_note: Mapped[Optional[str]] = mapped_column(String(250), nullable=True)
+    subscription_paid_to: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    subscription_payment_proof_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    subscription_transfer_number: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    subscription_note: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     activated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     subscription_expires_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
     subscription_days: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     subscription_kind: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)  # free | paid
+    subscription_plan: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     owner: Mapped["User"] = relationship(back_populates="brand")
     products: Mapped[list["Product"]] = relationship(back_populates="brand", cascade="all, delete-orphan")
-
+    promo_codes: Mapped[list["PromoCode"]] = relationship(back_populates="brand", cascade="all, delete-orphan")
+    followers: Mapped[list["BrandFollower"]] = relationship(back_populates="brand", cascade="all, delete-orphan")
+    visits: Mapped[list["BrandProfileVisit"]] = relationship(back_populates="brand", cascade="all, delete-orphan")
 
 class PlatformSettings(Base):
     """Singleton row (id=1) for admin subscription payment details."""
@@ -124,6 +133,29 @@ class PlatformSettings(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     brand_subscription_fee_egp: Mapped[float] = mapped_column(Float, default=299.0)
+    pro_monthly_egp: Mapped[float] = mapped_column(Float, default=50.0)
+    pro_monthly_base_egp: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    pro_monthly_badge: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+
+    pro_quarterly_egp: Mapped[float] = mapped_column(Float, default=135.0)
+    pro_quarterly_base_egp: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    pro_quarterly_badge: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+
+    pro_yearly_egp: Mapped[float] = mapped_column(Float, default=500.0)
+    pro_yearly_base_egp: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    pro_yearly_badge: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+
+    premium_monthly_egp: Mapped[float] = mapped_column(Float, default=100.0)
+    premium_monthly_base_egp: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    premium_monthly_badge: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+
+    premium_quarterly_egp: Mapped[float] = mapped_column(Float, default=270.0)
+    premium_quarterly_base_egp: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    premium_quarterly_badge: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+
+    premium_yearly_egp: Mapped[float] = mapped_column(Float, default=1000.0)
+    premium_yearly_base_egp: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    premium_yearly_badge: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     admin_vodafone_cash: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
     admin_instapay: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
@@ -180,6 +212,7 @@ class Order(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     brand_id: Mapped[Optional[int]] = mapped_column(ForeignKey("brands.id"), nullable=True, index=True)
+    promo_code_id: Mapped[Optional[int]] = mapped_column(ForeignKey("promo_codes.id"), nullable=True)
     status: Mapped[OrderStatus] = mapped_column(
         Enum(OrderStatus, native_enum=False), default=OrderStatus.pending
     )
@@ -190,6 +223,7 @@ class Order(Base):
     buyer_rating: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     buyer_review: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     subtotal_egp: Mapped[float] = mapped_column(Float)
+    discount_amount_egp: Mapped[float] = mapped_column(Float, default=0.0)
     shipping_fee_egp: Mapped[float] = mapped_column(Float)
     total_egp: Mapped[float] = mapped_column(Float)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -197,6 +231,23 @@ class Order(Base):
 
     user: Mapped["User"] = relationship(back_populates="orders")
     items: Mapped[list["OrderItem"]] = relationship(back_populates="order", cascade="all, delete-orphan")
+    promo_code: Mapped[Optional["PromoCode"]] = relationship(back_populates="orders")
+
+
+class PromoCode(Base):
+    __tablename__ = "promo_codes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    brand_id: Mapped[Optional[int]] = mapped_column(ForeignKey("brands.id"), index=True, nullable=True)
+    code: Mapped[str] = mapped_column(String(50), unique=True, index=True)
+    discount_percent: Mapped[float] = mapped_column(Float)
+    max_uses: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    used_count: Mapped[int] = mapped_column(Integer, default=0)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    brand: Mapped[Optional["Brand"]] = relationship(back_populates="promo_codes")
+    orders: Mapped[list["Order"]] = relationship(back_populates="promo_code")
 
 
 class OrderItem(Base):
@@ -240,7 +291,7 @@ class WorkshopBooking(Base):
         Enum(PaymentMethod, native_enum=False), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
+    user: Mapped["User"] = relationship()
     workshop: Mapped["Workshop"] = relationship(back_populates="bookings")
 
 
@@ -270,6 +321,7 @@ class BazaarRegistration(Base):
     bazaar_id: Mapped[int] = mapped_column(ForeignKey("bazaars.id"), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
+    user: Mapped["User"] = relationship()
     bazaar: Mapped["Bazaar"] = relationship(back_populates="registrations")
 
 
@@ -298,3 +350,29 @@ class PasswordResetToken(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     user: Mapped["User"] = relationship()
+
+
+class BrandFollower(Base):
+    __tablename__ = "brand_followers"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    brand_id: Mapped[int] = mapped_column(ForeignKey("brands.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (UniqueConstraint("user_id", "brand_id", name="uix_user_brand_follower"),)
+
+    user: Mapped["User"] = relationship(back_populates="following")
+    brand: Mapped["Brand"] = relationship(back_populates="followers")
+
+
+class BrandProfileVisit(Base):
+    __tablename__ = "brand_profile_visits"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    brand_id: Mapped[int] = mapped_column(ForeignKey("brands.id"))
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    visited_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    user: Mapped[Optional["User"]] = relationship(back_populates="profile_visits")
+    brand: Mapped["Brand"] = relationship(back_populates="visits")

@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Bell, Search, ShoppingCart, SlidersHorizontal, Store } from 'lucide-react'
 import { api } from '../api/client'
@@ -65,7 +65,7 @@ export default function HomePage() {
         </div>
       </header>
 
-      <div className="mx-auto max-w-5xl px-4 pt-4">
+      <div className="mx-auto max-w-6xl px-4 pt-4">
         <div className="relative mb-5">
           <Search className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-faint" size={18} />
           <input
@@ -113,7 +113,7 @@ export default function HomePage() {
         </div>
 
         <SectionTitle title="أحدث المنتجات" />
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
           {products.map((p) => (
             <ProductCard key={p.id} product={p} />
           ))}
@@ -122,6 +122,7 @@ export default function HomePage() {
           <p className="py-10 text-center text-faint">لا توجد منتجات مطابقة</p>
         )}
       </div>
+
     </div>
   )
 }

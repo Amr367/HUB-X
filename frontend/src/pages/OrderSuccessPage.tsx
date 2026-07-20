@@ -131,9 +131,25 @@ export default function OrderSuccessPage() {
               </li>
             ))}
           </ul>
-          <div className="flex justify-between font-bold">
-            <span>الإجمالي</span>
-            <Price value={order.total_egp} />
+          <div className="flex flex-col gap-1 border-t border-line pt-2 text-sm">
+            <div className="flex justify-between text-subtle">
+              <span>المجموع الفرعي</span>
+              <Price value={order.subtotal_egp} />
+            </div>
+            {order.discount_amount_egp ? (
+              <div className="flex justify-between text-emerald-400 font-bold">
+                <span>خصم</span>
+                <span>- <Price value={order.discount_amount_egp} /></span>
+              </div>
+            ) : null}
+            <div className="flex justify-between text-subtle">
+              <span>الشحن</span>
+              <Price value={order.shipping_fee_egp} />
+            </div>
+            <div className="flex justify-between font-bold pt-1">
+              <span>الإجمالي</span>
+              <Price value={order.total_egp} />
+            </div>
           </div>
         </div>
       )}

@@ -127,9 +127,25 @@ export default function MyOrdersPage() {
                 ))}
               </ul>
 
-              <div className="flex justify-between text-sm">
-                <span>{PAY_AR[o.payment_method] || o.payment_method}</span>
-                <Price value={o.total_egp} />
+              <div className="flex flex-col gap-1 text-sm pt-2 border-t border-line">
+                <div className="flex justify-between text-subtle">
+                  <span>المجموع الفرعي</span>
+                  <Price value={o.subtotal_egp} />
+                </div>
+                {o.discount_amount_egp ? (
+                  <div className="flex justify-between text-emerald-400 font-bold">
+                    <span>خصم</span>
+                    <span>- <Price value={o.discount_amount_egp} /></span>
+                  </div>
+                ) : null}
+                <div className="flex justify-between text-subtle">
+                  <span>الشحن</span>
+                  <Price value={o.shipping_fee_egp} />
+                </div>
+                <div className="flex justify-between font-bold pt-1">
+                  <span>الإجمالي ({PAY_AR[o.payment_method] || o.payment_method})</span>
+                  <Price value={o.total_egp} />
+                </div>
               </div>
 
               {o.payment_proof_url && (

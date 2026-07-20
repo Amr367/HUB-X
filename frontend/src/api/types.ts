@@ -39,6 +39,10 @@ export interface Brand {
   subscription_expires_at?: string | null
   subscription_days?: number | null
   subscription_kind?: string | null
+  subscription_plan?: string | null
+  is_verified?: boolean
+  subscription_transfer_number?: string | null
+  subscription_payment_proof_url?: string | null
 }
 
 export interface Product {
@@ -136,6 +140,29 @@ export interface Order {
     unit_price_egp: number
     quantity: number
   }[]
+  discount_amount_egp?: number
 }
 
 export type PaymentMethod = 'vodafone_cash' | 'instapay' | 'fawry' | 'card' | 'cod'
+
+export interface RegisteredStudent {
+  id: number
+  full_name: string
+  university_name: string
+  student_id: string
+  email: string
+  phone: string
+  payment_method: string
+  registered_at: string
+}
+
+export interface PromoCode {
+  id: number
+  brand_id: number
+  code: string
+  discount_percent: number
+  max_uses: number | null
+  used_count: number
+  is_active: boolean
+  created_at: string
+}

@@ -84,6 +84,7 @@ body {
   direction: rtl;
   -webkit-font-smoothing: antialiased;
   transition: background-color 0.2s ease, color 0.2s ease;
+  overflow-x: hidden;
 }
 
 .gradient-bg {
@@ -91,6 +92,7 @@ body {
 }
 
 .gradient-text {
+
   background: linear-gradient(135deg, var(--color-accent-from), var(--color-accent-to));
   -webkit-background-clip: text;
   background-clip: text;
@@ -99,7 +101,9 @@ body {
 
 .page {
   min-height: 100dvh;
+  width: 100%;
   padding-bottom: 5.5rem;
+  overflow-x: hidden;
   background:
     radial-gradient(ellipse 80% 50% at 100% 0%, var(--page-glow-1), transparent),
     radial-gradient(ellipse 60% 40% at 0% 20%, var(--page-glow-2), transparent),

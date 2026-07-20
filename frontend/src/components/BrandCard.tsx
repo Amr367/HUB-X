@@ -1,4 +1,5 @@
-﻿import { Link } from 'react-router-dom'
+import { Link } from 'react-router-dom'
+import { BadgeCheck } from 'lucide-react'
 import { mediaUrl } from '../api/client'
 import type { Brand } from '../api/types'
 import { Stars } from './ui'
@@ -23,7 +24,12 @@ export default function BrandCard({ brand }: { brand: Brand }) {
           className="h-14 w-14 rounded-full object-cover ring-2 ring-purple-500/40"
         />
         <div>
-          <p className="text-sm font-bold line-clamp-1">{brand.name}</p>
+          <p className="text-sm font-bold line-clamp-1 flex items-center justify-center gap-1">
+            {brand.name}
+            {(brand.is_verified || brand.subscription_plan?.startsWith('premium_')) && (
+              <BadgeCheck className="text-blue-500" size={14} />
+            )}
+          </p>
           <p className="text-xs text-muted">
             {CATEGORY_AR[brand.category] || brand.category}
           </p>

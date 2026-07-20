@@ -1,8 +1,8 @@
-﻿import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowRight, Heart, Minus, Plus, Share2 } from 'lucide-react'
 import { api, mediaUrl } from '../api/client'
-import type { Order, PaymentMethod, Product } from '../api/types'
+import type { Order, PaymentMethod, Product, PromoCode } from '../api/types'
 import PaymentFlow, { brandWalletMethods } from '../components/PaymentFlow'
 import { Price, Stars } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
@@ -16,6 +16,11 @@ export default function ProductDetailPage() {
   const [busy, setBusy] = useState(false)
   const [payError, setPayError] = useState('')
   const [cartMsg, setCartMsg] = useState('')
+  const [promoInput, setPromoInput] = useState('')
+  const [promoError, setPromoError] = useState('')
+  const [promoBusy, setPromoBusy] = useState(false)
+  const [appliedPromo, setAppliedPromo] = useState<PromoCode | null>(null)
+
   const { user } = useAuth()
   const { addToCart, updateCart, toggleWishlist, wishlistIds } = useShop()
   const navigate = useNavigate()
@@ -37,7 +42,8 @@ export default function ProductDetailPage() {
   const liked = wishlistIds.has(product.id)
   const shipping = product.offers_shipping ? (product.shipping_fee_egp || 0) : 0
   const subtotal = product.price_egp * qty
-  const total = subtotal + shipping
+  const discountAmount = appliedPromo ? subtotal * (appliedPromo.discount_percent / 100) : 0
+  const total = Math.max(0, subtotal - discountAmount + shipping)
 
   async function ensureAuth() {
     if (!user) {
@@ -45,6 +51,25 @@ export default function ProductDetailPage() {
       return false
     }
     return true
+  }
+
+  async function applyPromo() {
+    const code = promoInput.trim().toUpperCase()
+    if (!code) return
+    setPromoBusy(true)
+    setPromoError('')
+    try {
+      const promo = await api<PromoCode>(`/api/promo-codes/validate?code=${encodeURIComponent(code)}`)
+      if (promo.brand_id && promo.brand_id !== product.brand_id) {
+        throw new Error('كود الخصم لا يسري على هذا البراند')
+      }
+      setAppliedPromo(promo)
+    } catch (err) {
+      setPromoError(err instanceof Error ? err.message : 'كود غير صحيح')
+      setAppliedPromo(null)
+    } finally {
+      setPromoBusy(false)
+    }
   }
 
   async function onBuy(
@@ -63,6 +88,7 @@ export default function ProductDetailPage() {
           payment_proof_url: meta?.payment_proof_url,
           buyer_note: meta?.buyer_note,
           sender_phone: meta?.sender_phone,
+          promo_code: appliedPromo?.code || null,
         }),
       })
       navigate(`/order-success/${order.id}`, { state: { order } })
@@ -74,34 +100,39 @@ export default function ProductDetailPage() {
   }
 
   return (
-    <div className="page">
-      <div className="relative">
-        <img src={mediaUrl(product.image_url)} alt={product.name} className="aspect-square w-full object-cover md:aspect-[16/10]" />
-        <Link to={-1 as unknown as string} onClick={(e) => { e.preventDefault(); navigate(-1) }} className="absolute start-4 top-4 rounded-full scrim p-2 text-white backdrop-blur">
-          <ArrowRight size={18} />
-        </Link>
-        <div className="absolute end-4 top-4 flex gap-2">
-          <button
-            type="button"
-            className="rounded-full scrim p-2 text-white backdrop-blur"
-            onClick={async () => {
-              if (!(await ensureAuth())) return
-              toggleWishlist(product.id)
-            }}
-          >
-            <Heart size={18} className={liked ? 'fill-pink-500 text-pink-500' : ''} />
-          </button>
-          <button
-            type="button"
-            className="rounded-full scrim p-2 text-white backdrop-blur"
-            onClick={() => navigator.share?.({ title: product.name, url: window.location.href }).catch(() => {})}
-          >
-            <Share2 size={18} />
-          </button>
-        </div>
-      </div>
+    <div className="page pb-24">
+      <div className="mx-auto max-w-5xl px-4 pt-6">
+        <div className="md:grid md:grid-cols-2 md:gap-8 items-start">
+          {/* Image & Header Actions Column */}
+          <div className="relative overflow-hidden rounded-2xl border border-line bg-card">
+            <img src={mediaUrl(product.image_url)} alt={product.name} className="aspect-square w-full object-cover md:max-h-[480px]" />
+            <Link to={-1 as unknown as string} onClick={(e) => { e.preventDefault(); navigate(-1) }} className="absolute start-4 top-4 rounded-full scrim p-2 text-white backdrop-blur">
+              <ArrowRight size={18} />
+            </Link>
+            <div className="absolute end-4 top-4 flex gap-2">
+              <button
+                type="button"
+                className="rounded-full scrim p-2 text-white backdrop-blur"
+                onClick={async () => {
+                  if (!(await ensureAuth())) return
+                  toggleWishlist(product.id)
+                }}
+              >
+                <Heart size={18} className={liked ? 'fill-pink-500 text-pink-500' : ''} />
+              </button>
+              <button
+                type="button"
+                className="rounded-full scrim p-2 text-white backdrop-blur"
+                onClick={() => navigator.share?.({ title: product.name, url: window.location.href }).catch(() => {})}
+              >
+                <Share2 size={18} />
+              </button>
+            </div>
+          </div>
 
-      <div className="mx-auto max-w-2xl px-4 pt-5">
+          {/* Product Details & Actions Column */}
+          <div className="pt-4 md:pt-0">
+
         <div className="flex items-start justify-between gap-3">
           <div>
             <h1 className="text-2xl font-extrabold">{product.name}</h1>
@@ -133,9 +164,15 @@ export default function ProductDetailPage() {
 
         <div className="card mt-3 space-y-1 p-4 text-sm">
           <div className="flex justify-between text-subtle">
-            <span>المجموع ({qty})</span>
+            <span>المجموع الفرعي ({qty})</span>
             <Price value={subtotal} />
           </div>
+          {appliedPromo && (
+            <div className="flex justify-between text-emerald-400 font-bold">
+              <span>خصم ({appliedPromo.discount_percent}%)</span>
+              <span>- <Price value={discountAmount} /></span>
+            </div>
+          )}
           <div className="flex justify-between text-muted">
             <span>الشحن</span>
             {shipping > 0 ? <Price value={shipping} /> : <span>بدون شحن</span>}
@@ -145,6 +182,39 @@ export default function ProductDetailPage() {
             <Price value={total} />
           </div>
         </div>
+
+        {showPay && (
+          <div className="card mt-3 p-4 space-y-3">
+            <h3 className="font-bold text-sm">هل لديك كود خصم؟</h3>
+            <div className="flex gap-2">
+              <input
+                className="input flex-1 !py-2 text-sm uppercase placeholder:normal-case"
+                placeholder="أدخل كود الخصم"
+                value={promoInput}
+                onChange={(e) => {
+                  setPromoInput(e.target.value)
+                  if (appliedPromo && e.target.value.toUpperCase() !== appliedPromo.code) {
+                    setAppliedPromo(null)
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="btn-primary text-sm px-4 whitespace-nowrap"
+                disabled={promoBusy || !promoInput.trim() || promoInput.toUpperCase() === appliedPromo?.code}
+                onClick={applyPromo}
+              >
+                {promoBusy ? 'جاري...' : 'تطبيق'}
+              </button>
+            </div>
+            {promoError && <p className="text-xs text-pink-500">{promoError}</p>}
+            {appliedPromo && (
+              <p className="text-xs text-emerald-400 font-bold">
+                تم تطبيق كود {appliedPromo.code} بنجاح!
+              </p>
+            )}
+          </div>
+        )}
 
         <div className="card mt-5 p-4">
           <p className="mb-2 text-sm font-bold">طرق دفع البراند</p>
@@ -229,7 +299,10 @@ export default function ProductDetailPage() {
         )}
 
         {cartMsg && <p className="mt-3 text-sm text-emerald-400">{cartMsg}</p>}
+          </div>
+        </div>
       </div>
     </div>
   )
 }
+

@@ -4,6 +4,8 @@ from sqlalchemy.orm import Session, joinedload
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.deps import get_current_user, require_admin
+from datetime import datetime, timedelta
+from sqlalchemy.sql import func
 from app.models import (
     User,
     UserRole,
@@ -20,6 +22,7 @@ from app.models import (
     BazaarRegistration,
     Notification,
     PasswordResetToken,
+    PromoCode,
 )
 from app.schemas import (
     PlatformSettingsOut,
@@ -31,6 +34,9 @@ from app.schemas import (
     AdminUserOut,
     AdminUserUpdate,
     UserOut,
+    PromoCodeCreate,
+    PromoCodeUpdate,
+    PromoCodeOut,
 )
 from app.services.brand_id import generate_brand_code
 from app.services.subscriptions import (
@@ -72,6 +78,24 @@ def admin_pay_destination(ps: PlatformSettings, method: PaymentMethod) -> str:
     raise HTTPException(400, "اختر فودافون كاش أو إنستا باي")
 
 
+def get_subscription_fee(ps: PlatformSettings, plan: str) -> float:
+    if plan == "free":
+        return 0.0
+    if plan == "pro_monthly":
+        return ps.pro_monthly_egp
+    if plan == "pro_quarterly":
+        return ps.pro_quarterly_egp
+    if plan == "pro_yearly":
+        return ps.pro_yearly_egp
+    if plan == "premium_monthly":
+        return ps.premium_monthly_egp
+    if plan == "premium_quarterly":
+        return ps.premium_quarterly_egp
+    if plan == "premium_yearly":
+        return ps.premium_yearly_egp
+    return ps.brand_subscription_fee_egp
+
+
 @router.get("/subscriptions/pricing", response_model=PlatformSettingsOut)
 def subscription_pricing(db: Session = Depends(get_db)):
     """أرقام الإدمن ورسوم الاشتراك — ظاهرة للطالب قبل الدفع."""
@@ -91,7 +115,20 @@ def apply_subscription(
         raise HTTPException(400, "لديك براند بالفعل")
 
     ps = get_or_create_platform_settings(db)
-    paid_to = admin_pay_destination(ps, payload.subscription_payment_method)
+    fee = get_subscription_fee(ps, payload.subscription_plan)
+
+    if payload.subscription_plan == "free":
+        paid_to = None
+        status = BrandStatus.active
+        kind = "free"
+    else:
+        if not payload.subscription_payment_method:
+            raise HTTPException(400, "يجب اختيار طريقة الدفع")
+        if not payload.subscription_transfer_number:
+            raise HTTPException(400, "يجب إدخال الرقم المحول منه")
+        paid_to = admin_pay_destination(ps, payload.subscription_payment_method)
+        status = BrandStatus.pending_subscription
+        kind = "paid"
 
     brand_code, slug = generate_brand_code(payload.brand_name)
     base_slug = slug
@@ -117,11 +154,18 @@ def apply_subscription(
         review_count=0,
         brand_code=brand_code,
         contact_email=user.email,
-        status=BrandStatus.pending_subscription,
-        subscription_fee_egp=ps.brand_subscription_fee_egp,
-        subscription_payment_method=payload.subscription_payment_method,
+        status=status,
+        subscription_plan=payload.subscription_plan,
+        subscription_fee_egp=fee,
+        subscription_payment_method=payload.subscription_payment_method if kind == "paid" else None,
+        subscription_payment_proof_url=payload.subscription_payment_proof_url if kind == "paid" else None,
+        subscription_transfer_number=payload.subscription_transfer_number if kind == "paid" else None,
         subscription_paid_to=paid_to,
         subscription_note=payload.subscription_note,
+        subscription_kind=kind,
+        activated_at=func.now() if status == BrandStatus.active else None,
+        subscription_expires_at=func.now() + timedelta(days=60) if status == BrandStatus.active else None,
+        subscription_days=60 if status == BrandStatus.active else None,
     )
     db.add(brand)
     db.commit()
@@ -254,39 +298,39 @@ def _delete_user_cascade(db: Session, user: User) -> None:
     """Remove a user and related rows (SQLite-safe, no ON DELETE CASCADE assumed)."""
     uid = user.id
 
-    db.query(PasswordResetToken).filter(PasswordResetToken.user_id == uid).delete()
-    db.query(Notification).filter(Notification.user_id == uid).delete()
-    db.query(CartItem).filter(CartItem.user_id == uid).delete()
-    db.query(WishlistItem).filter(WishlistItem.user_id == uid).delete()
-    db.query(WorkshopBooking).filter(WorkshopBooking.user_id == uid).delete()
-    db.query(BazaarRegistration).filter(BazaarRegistration.user_id == uid).delete()
+    db.query(PasswordResetToken).filter(PasswordResetToken.user_id == uid).delete(synchronize_session=False)
+    db.query(Notification).filter(Notification.user_id == uid).delete(synchronize_session=False)
+    db.query(CartItem).filter(CartItem.user_id == uid).delete(synchronize_session=False)
+    db.query(WishlistItem).filter(WishlistItem.user_id == uid).delete(synchronize_session=False)
+    db.query(WorkshopBooking).filter(WorkshopBooking.user_id == uid).delete(synchronize_session=False)
+    db.query(BazaarRegistration).filter(BazaarRegistration.user_id == uid).delete(synchronize_session=False)
 
-    order_ids = [o.id for o in db.query(Order).filter(Order.user_id == uid).all()]
+    order_ids = [row[0] for row in db.query(Order.id).filter(Order.user_id == uid).all()]
     if order_ids:
         db.query(OrderItem).filter(OrderItem.order_id.in_(order_ids)).delete(synchronize_session=False)
         db.query(Order).filter(Order.id.in_(order_ids)).delete(synchronize_session=False)
 
     brand = db.query(Brand).filter(Brand.owner_id == uid).first()
     if brand:
-        product_ids = [p.id for p in db.query(Product).filter(Product.brand_id == brand.id).all()]
+        product_ids = [row[0] for row in db.query(Product.id).filter(Product.brand_id == brand.id).all()]
         if product_ids:
             db.query(CartItem).filter(CartItem.product_id.in_(product_ids)).delete(synchronize_session=False)
             db.query(WishlistItem).filter(WishlistItem.product_id.in_(product_ids)).delete(
                 synchronize_session=False
             )
-            # order items keep historical product_name; unlink product rows only
             db.query(Product).filter(Product.id.in_(product_ids)).delete(synchronize_session=False)
 
-        brand_order_ids = [o.id for o in db.query(Order).filter(Order.brand_id == brand.id).all()]
+        brand_order_ids = [row[0] for row in db.query(Order.id).filter(Order.brand_id == brand.id).all()]
         for oid in brand_order_ids:
-            # keep buyer's order history but clear brand link if needed
-            order = db.get(Order, oid)
-            if order and order.user_id != uid:
-                order.brand_id = None
-        leftover = [o.id for o in db.query(Order).filter(Order.brand_id == brand.id).all()]
-        if leftover:
-            db.query(OrderItem).filter(OrderItem.order_id.in_(leftover)).delete(synchronize_session=False)
-            db.query(Order).filter(Order.id.in_(leftover)).delete(synchronize_session=False)
+            # We must not query objects if we might raw-delete them. But we want to UPDATE.
+            # Use raw update instead of loading objects to avoid session conflicts.
+            db.query(Order).filter(Order.id == oid, Order.user_id != uid).update(
+                {"brand_id": None}, synchronize_session=False
+            )
+        
+        # Leftover orders are those that belong to the brand AND the user (user_id == uid).
+        # But we already deleted all orders where user_id == uid at the top!
+        # So there are no leftovers. We can safely remove the leftover logic.
 
         db.delete(brand)
 
@@ -373,3 +417,81 @@ def admin_delete_user(
     _delete_user_cascade(db, target)
     db.commit()
     return {"message": f"تم حذف المستخدم: {name}"}
+
+
+@router.get("/admin/promo-codes", response_model=list[PromoCodeOut])
+def admin_list_promo_codes(
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    return db.query(PromoCode).order_by(PromoCode.created_at.desc()).limit(100).all()
+
+
+@router.post("/admin/promo-codes", response_model=PromoCodeOut)
+def admin_create_promo_code(
+    payload: PromoCodeCreate,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    code = payload.code.strip().upper()
+    existing = db.query(PromoCode).filter(PromoCode.code == code).first()
+    if existing:
+        raise HTTPException(400, "هذا الكود موجود بالفعل")
+
+    promo = PromoCode(
+        code=code,
+        discount_percent=payload.discount_percent,
+        max_uses=payload.max_uses,
+        is_active=payload.is_active,
+    )
+    db.add(promo)
+    db.commit()
+    db.refresh(promo)
+    return promo
+
+
+@router.patch("/admin/promo-codes/{promo_id}", response_model=PromoCodeOut)
+def admin_update_promo_code(
+    promo_id: int,
+    payload: PromoCodeUpdate,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    promo = db.get(PromoCode, promo_id)
+    if not promo:
+        raise HTTPException(404, "كود الخصم غير موجود")
+
+    data = payload.model_dump(exclude_unset=True)
+    if "code" in data and data["code"]:
+        data["code"] = data["code"].strip().upper()
+        existing = db.query(PromoCode).filter(PromoCode.code == data["code"], PromoCode.id != promo_id).first()
+        if existing:
+            raise HTTPException(400, "هذا الكود مستخدم بالفعل")
+
+    for k, v in data.items():
+        setattr(promo, k, v)
+
+    db.commit()
+    db.refresh(promo)
+    return promo
+
+
+@router.delete("/admin/promo-codes/{promo_id}")
+def admin_delete_promo_code(
+    promo_id: int,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    promo = db.get(PromoCode, promo_id)
+    if not promo:
+        raise HTTPException(404, "كود الخصم غير موجود")
+
+    # Rather than full delete which might break old orders, we could just deactivate.
+    # But if they really want delete, we check if it's used.
+    if promo.used_count > 0:
+        raise HTTPException(400, "لا يمكن حذف كود تم استخدامه مسبقاً، قم بتعطيله بدلاً من ذلك")
+        
+    db.delete(promo)
+    db.commit()
+    return {"message": "تم حذف الكود"}
+
