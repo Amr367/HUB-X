@@ -36,6 +36,8 @@ type Pricing = {
   premium_yearly_badge?: string | null
   admin_vodafone_cash?: string | null
   admin_instapay?: string | null
+  is_free_trial_active?: boolean
+  free_trial_days?: number
 }
 
 type AdminUser = User & {
@@ -45,7 +47,7 @@ type AdminUser = User & {
 }
 
 const PLANS = [
-  { days: 15, kind: 'free' as const, label: '15 يوم فري' },
+  { days: 60, kind: 'free' as const, label: 'شهرين فري' },
   { days: 30, kind: 'paid' as const, label: 'شهر مدفوع' },
   { days: 90, kind: 'paid' as const, label: '3 شهور' },
 ]
@@ -110,7 +112,7 @@ const initialCreateUserForm = {
 
 export default function AdminPage() {
   const { user, loading: authLoading } = useAuth()
-  const [tab, setTab] = useState<'subs' | 'users' | 'bazaars' | 'workshops' | 'promo_codes'>('subs')
+  const [tab, setTab] = useState<'subs' | 'sub_settings' | 'users' | 'bazaars' | 'workshops' | 'promo_codes'>('subs')
   const [rows, setRows] = useState<SubRow[]>([])
   const [filter, setFilter] = useState('pending_subscription')
   const [pricing, setPricing] = useState<Pricing>({
@@ -123,6 +125,8 @@ export default function AdminPage() {
     premium_yearly_egp: 1000,
     admin_vodafone_cash: '',
     admin_instapay: '',
+    is_free_trial_active: true,
+    free_trial_days: 60,
   })
   const [users, setUsers] = useState<AdminUser[]>([])
   const [userQ, setUserQ] = useState('')
@@ -234,7 +238,7 @@ export default function AdminPage() {
   const load = useCallback(async () => {
     setError('')
     try {
-      if (tab === 'subs') await loadSubs()
+      if (tab === 'subs' || tab === 'sub_settings') await loadSubs()
       else if (tab === 'users') await loadUsers()
       else if (tab === 'bazaars') await loadBazaars()
       else if (tab === 'workshops') await loadWorkshops()
@@ -712,7 +716,16 @@ export default function AdminPage() {
               tab === 'subs' ? 'gradient-bg text-white' : 'bg-soft text-subtle'
             }`}
           >
-            الاشتراكات
+            تفعيلات الاشتراكات
+          </button>
+          <button
+            type="button"
+            onClick={() => { setTab('sub_settings'); setMsg(''); setError('') }}
+            className={`flex-1 min-w-[120px] rounded-xl py-2.5 text-sm font-bold ${
+              tab === 'sub_settings' ? 'gradient-bg text-white' : 'bg-soft text-subtle'
+            }`}
+          >
+            إعدادات الباقات
           </button>
           <button
             type="button"
@@ -755,10 +768,9 @@ export default function AdminPage() {
         {msg && <p className="mb-3 text-sm text-emerald-400">{msg}</p>}
         {error && <p className="mb-3 text-sm text-pink-400">{error}</p>}
 
-        {/* Tab 1: Subscriptions */}
-        {tab === 'subs' && (
-          <>
-            <form onSubmit={saveSettings} className="card mb-5 space-y-3 p-4">
+        {/* Subscriptions Settings Tab */}
+        {tab === 'sub_settings' && (
+          <form onSubmit={saveSettings} className="card mb-5 space-y-3 p-4">
               <h2 className="font-bold">طرق استلام رسوم الاشتراك</h2>
               <p className="text-xs text-muted">الطالب هيحوّل على الأرقام دي قبل ما تفعّل حسابه</p>
               <div className="grid grid-cols-1 gap-4">
@@ -824,9 +836,34 @@ export default function AdminPage() {
                   onChange={(e) => setPricing({ ...pricing, admin_instapay: e.target.value })}
                 />
               </div>
+              <div className="flex items-center gap-3">
+                <input
+                  type="checkbox"
+                  id="freeTrialActive"
+                  className="h-4 w-4"
+                  checked={pricing.is_free_trial_active ?? true}
+                  onChange={(e) => setPricing({ ...pricing, is_free_trial_active: e.target.checked })}
+                />
+                <label htmlFor="freeTrialActive" className="text-sm font-bold">تفعيل الباقة المجانية (للمسجلين الجدد)</label>
+              </div>
+              <div>
+                <label className="mb-1 block text-sm">مدة الباقة المجانية (بالأيام)</label>
+                <input
+                  className="input"
+                  type="number"
+                  min="1"
+                  value={pricing.free_trial_days || 60}
+                  onChange={(e) => setPricing({ ...pricing, free_trial_days: Number(e.target.value) })}
+                  disabled={!pricing.is_free_trial_active}
+                />
+              </div>
               <button className="btn-primary w-full">حفظ الإعدادات</button>
             </form>
+        )}
 
+        {/* Tab 1: Subscriptions */}
+        {tab === 'subs' && (
+          <>
             <div className="mb-4 flex flex-wrap gap-2">
               {(
                 [
@@ -1195,17 +1232,6 @@ export default function AdminPage() {
                     className="input"
                     value={editForm.student_id}
                     onChange={(e) => setEditForm({ ...editForm, student_id: e.target.value })}
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-sm">كلمة مرور جديدة (اختياري)</label>
-                  <input
-                    className="input"
-                    type="password"
-                    minLength={8}
-                    placeholder="اتركها فاضية لو مش هتغير"
-                    value={editForm.new_password}
-                    onChange={(e) => setEditForm({ ...editForm, new_password: e.target.value })}
                   />
                 </div>
                 <button className="btn-primary w-full" disabled={busy === editing.id}>
@@ -1711,7 +1737,7 @@ export default function AdminPage() {
                       type="number"
                       min={1}
                       value={promoForm.max_uses}
-                      onChange={(e) => setPromoForm({ ...promoForm, max_uses: e.target.value })}
+                      onChange={(e) => setPromoForm({ ...promoForm, max_uses: e.target.value ? Number(e.target.value) : '' })}
                       placeholder="أتركه فارغاً للاستخدام غير المحدود"
                     />
                   </div>

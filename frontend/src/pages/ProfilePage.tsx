@@ -1,7 +1,9 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Bell, LogIn, LogOut, Moon, ShoppingBag, Store, Shield, Sun, Headphones, Mail, Phone } from 'lucide-react'
+import { Bell, LogIn, LogOut, Moon, ShoppingBag, Store, Shield, Sun, Headphones, Mail, Phone, KeyRound } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
+import { api } from '../api/client'
 
 const ROLE_AR: Record<string, string> = {
   student: 'طالب',
@@ -13,6 +15,35 @@ const ROLE_AR: Record<string, string> = {
 export default function ProfilePage() {
   const { user, logout, loading } = useAuth()
   const { theme, toggleTheme } = useTheme()
+
+  const [showPasswordForm, setShowPasswordForm] = useState(false)
+  const [pwdForm, setPwdForm] = useState({ current_password: '', new_password: '', new_password_confirm: '' })
+  const [pwdBusy, setPwdBusy] = useState(false)
+  const [pwdError, setPwdError] = useState('')
+  const [pwdSuccess, setPwdSuccess] = useState('')
+
+  async function handleChangePassword(e: React.FormEvent) {
+    e.preventDefault()
+    setPwdError('')
+    setPwdSuccess('')
+    if (pwdForm.new_password !== pwdForm.new_password_confirm) {
+      return setPwdError('كلمتا المرور غير متطابقتين')
+    }
+    setPwdBusy(true)
+    try {
+      await api('/api/auth/change-password', {
+        method: 'PATCH',
+        body: JSON.stringify(pwdForm),
+      })
+      setPwdSuccess('تم تغيير كلمة المرور بنجاح')
+      setPwdForm({ current_password: '', new_password: '', new_password_confirm: '' })
+      setTimeout(() => setShowPasswordForm(false), 2000)
+    } catch (err: any) {
+      setPwdError(err.message || 'حدث خطأ')
+    } finally {
+      setPwdBusy(false)
+    }
+  }
 
   if (loading) {
     return <div className="page flex items-center justify-center text-muted">...</div>
@@ -148,6 +179,58 @@ export default function ProfilePage() {
                 <span dir="ltr" className="flex-1 text-start">+20 10 34702065</span>
               </a>
             </div>
+          </div>
+
+          <div className="pt-2">
+            <button
+              type="button"
+              className="card flex w-full items-center gap-3 p-4"
+              onClick={() => setShowPasswordForm(!showPasswordForm)}
+            >
+              <KeyRound size={18} className="text-purple-400" />
+              <span className="font-semibold flex-1 text-start">تغيير كلمة المرور</span>
+            </button>
+            {showPasswordForm && (
+              <form onSubmit={handleChangePassword} className="card mt-2 space-y-3 p-4">
+                {pwdError && <p className="text-xs font-bold text-pink-500">{pwdError}</p>}
+                {pwdSuccess && <p className="text-xs font-bold text-green-500">{pwdSuccess}</p>}
+                <div>
+                  <label className="mb-1 block text-sm">كلمة المرور الحالية</label>
+                  <input
+                    className="input"
+                    type="password"
+                    required
+                    value={pwdForm.current_password}
+                    onChange={e => setPwdForm({ ...pwdForm, current_password: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm">كلمة المرور الجديدة</label>
+                  <input
+                    className="input"
+                    type="password"
+                    required
+                    minLength={8}
+                    value={pwdForm.new_password}
+                    onChange={e => setPwdForm({ ...pwdForm, new_password: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm">تأكيد كلمة المرور الجديدة</label>
+                  <input
+                    className="input"
+                    type="password"
+                    required
+                    minLength={8}
+                    value={pwdForm.new_password_confirm}
+                    onChange={e => setPwdForm({ ...pwdForm, new_password_confirm: e.target.value })}
+                  />
+                </div>
+                <button type="submit" className="btn-primary w-full" disabled={pwdBusy}>
+                  {pwdBusy ? 'جاري التغيير...' : 'حفظ'}
+                </button>
+              </form>
+            )}
           </div>
 
           <button

@@ -118,8 +118,10 @@ def apply_subscription(
     fee = get_subscription_fee(ps, payload.subscription_plan)
 
     if payload.subscription_plan == "free":
+        if not ps.is_free_trial_active:
+            raise HTTPException(400, "الباقة المجانية غير متاحة حالياً")
         paid_to = None
-        status = BrandStatus.active
+        status = BrandStatus.pending_subscription
         kind = "free"
     else:
         if not payload.subscription_payment_method:

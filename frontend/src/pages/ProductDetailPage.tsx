@@ -60,7 +60,7 @@ export default function ProductDetailPage() {
     setPromoError('')
     try {
       const promo = await api<PromoCode>(`/api/promo-codes/validate?code=${encodeURIComponent(code)}`)
-      if (promo.brand_id && promo.brand_id !== product.brand_id) {
+      if (promo.brand_id && promo.brand_id !== product?.brand_id) {
         throw new Error('كود الخصم لا يسري على هذا البراند')
       }
       setAppliedPromo(promo)

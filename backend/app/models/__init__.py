@@ -158,6 +158,9 @@ class PlatformSettings(Base):
     premium_yearly_badge: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     admin_vodafone_cash: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
     admin_instapay: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+
+    is_free_trial_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    free_trial_days: Mapped[int] = mapped_column(Integer, default=60)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )

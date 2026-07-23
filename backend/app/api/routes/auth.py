@@ -25,6 +25,7 @@ from app.schemas import (
     ForgotPasswordRequest,
     ForgotPasswordOut,
     ResetPasswordRequest,
+    ChangePasswordRequest,
     TokenOut,
     UserOut,
     BrandOut,
@@ -108,8 +109,10 @@ def register_brand_owner(payload: RegisterBrandOwner, db: Session = Depends(get_
     fee = get_subscription_fee(ps, payload.subscription_plan)
 
     if payload.subscription_plan == "free":
+        if not ps.is_free_trial_active:
+            raise HTTPException(400, "الباقة المجانية غير متاحة حالياً")
         paid_to = None
-        status = BrandStatus.active
+        status = BrandStatus.pending_subscription
         kind = "free"
     else:
         if not payload.subscription_payment_method:
@@ -333,6 +336,16 @@ def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db))
 
     db.commit()
     return {"message": "تم تعيين كلمة المرور الجديدة بنجاح. يمكنك تسجيل الدخول الآن."}
+
+
+@router.patch("/change-password")
+def change_password(payload: ChangePasswordRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if not verify_password(payload.current_password, user.password_hash):
+        raise HTTPException(400, "كلمة المرور الحالية غير صحيحة")
+    
+    user.password_hash = hash_password(payload.new_password)
+    db.commit()
+    return {"message": "تم تغيير كلمة المرور بنجاح"}
 
 
 @router.get("/me", response_model=UserOut)

@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, setToken } from '../api/client'
 import type { Brand, PaymentMethod, User } from '../api/types'
-import { Price } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
 
 const CATEGORIES = [
@@ -39,6 +38,8 @@ type Pricing = {
   premium_yearly_badge?: string | null
   admin_vodafone_cash?: string | null
   admin_instapay?: string | null
+  is_free_trial_active?: boolean
+  free_trial_days?: number
 }
 
 const PlanPrice = ({ egp, base, badge }: { egp?: number, base?: number | null, badge?: string | null }) => (
@@ -79,7 +80,12 @@ export default function BrandSignupWizard() {
   const progress = useMemo(() => ((step + 1) / steps.length) * 100, [step])
 
   useEffect(() => {
-    api<Pricing>('/api/subscriptions/pricing').then(setPricing).catch(() => {})
+    api<Pricing>('/api/subscriptions/pricing').then(p => {
+      setPricing(p)
+      if (p.is_free_trial_active === false && form.subscription_plan === 'free') {
+        setForm(f => ({ ...f, subscription_plan: 'pro_monthly' }))
+      }
+    }).catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -266,17 +272,23 @@ export default function BrandSignupWizard() {
             <div className="space-y-4">
               <div className="rounded-xl bg-purple-500/10 p-4 text-sm">
                 <p className="font-bold text-purple-200">اختر باقة الاشتراك</p>
-                <p className="mt-2 text-xs text-muted">يمكنك البدء مجاناً لمدة شهرين، أو الاشتراك مباشرة</p>
+                <p className="mt-2 text-xs text-muted">
+                  {pricing?.is_free_trial_active !== false 
+                    ? `يمكنك البدء مجاناً لمدة ${pricing?.free_trial_days || 60} يوم، أو الاشتراك مباشرة`
+                    : 'اختر الباقة المناسبة لك للبدء'}
+                </p>
               </div>
 
               <div className="space-y-2">
-                <label className={`card flex cursor-pointer gap-3 p-4 ${form.subscription_plan === 'free' ? 'ring-2 ring-purple-500' : ''}`}>
-                  <input type="radio" checked={form.subscription_plan === 'free'} onChange={() => setForm({ ...form, subscription_plan: 'free' })} />
-                  <div>
-                    <p className="font-bold">تجربة مجانية (Pro)</p>
-                    <p className="text-sm text-pink-500">مجانًا لمدة شهرين</p>
-                  </div>
-                </label>
+                {pricing?.is_free_trial_active !== false && (
+                  <label className={`card flex cursor-pointer gap-3 p-4 ${form.subscription_plan === 'free' ? 'ring-2 ring-purple-500' : ''}`}>
+                    <input type="radio" checked={form.subscription_plan === 'free'} onChange={() => setForm({ ...form, subscription_plan: 'free' })} />
+                    <div>
+                      <p className="font-bold">تجربة مجانية (Pro)</p>
+                      <p className="text-sm text-pink-500">مجانًا لمدة {pricing?.free_trial_days || 60} يوم</p>
+                    </div>
+                  </label>
+                )}
 
                 {/* Pro Tier Options */}
                 <div className="card space-y-2 p-3">
@@ -306,7 +318,7 @@ export default function BrandSignupWizard() {
 
                 {/* Premium Tier Options */}
                 <div className="card space-y-2 p-3">
-                  <p className="font-bold mb-2">باقة أعلى من Pro</p>
+                  <p className="font-bold mb-2">باقة Premium</p>
                   <label className={`flex cursor-pointer gap-3 rounded bg-black/20 p-2 ${form.subscription_plan === 'premium_monthly' ? 'ring-1 ring-purple-500' : ''}`}>
                     <input type="radio" checked={form.subscription_plan === 'premium_monthly'} onChange={() => setForm({ ...form, subscription_plan: 'premium_monthly' })} />
                     <div className="flex-1">

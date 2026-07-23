@@ -71,7 +71,7 @@ export default function CheckoutPage() {
     try {
       const promo = await api<PromoCode>(`/api/promo-codes/validate?code=${encodeURIComponent(code)}`)
       if (promo.brand_id) {
-        const cartBrandId = cart.items[0]?.product.brand_id
+        const cartBrandId = cart?.items[0]?.product.brand_id
         if (promo.brand_id !== cartBrandId) {
           throw new Error('كود الخصم لا يسري على هذا البراند')
         }

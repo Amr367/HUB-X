@@ -134,6 +134,18 @@ class ResetPasswordRequest(BaseModel):
             raise ValueError("كلمتا المرور غير متطابقتين")
         return v
 
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=8, max_length=128)
+    new_password_confirm: str
+
+    @field_validator("new_password_confirm")
+    @classmethod
+    def passwords_match(cls, v, info):
+        if "new_password" in info.data and v != info.data["new_password"]:
+            raise ValueError("كلمتا المرور غير متطابقتين")
+        return v
+
 
 class BrandOut(BaseModel):
     id: int
@@ -429,6 +441,8 @@ class PlatformSettingsOut(BaseModel):
     premium_yearly_badge: Optional[str] = None
     admin_vodafone_cash: Optional[str] = None
     admin_instapay: Optional[str] = None
+    is_free_trial_active: bool
+    free_trial_days: int
 
     class Config:
         from_attributes = True
@@ -454,8 +468,10 @@ class PlatformSettingsUpdate(BaseModel):
     premium_yearly_egp: Optional[float] = Field(default=None, ge=0)
     premium_yearly_base_egp: Optional[float] = Field(default=None, ge=0)
     premium_yearly_badge: Optional[str] = Field(default=None, max_length=50)
-    admin_vodafone_cash: Optional[str] = None
-    admin_instapay: Optional[str] = None
+    admin_vodafone_cash: Optional[str] = Field(default=None, max_length=30)
+    admin_instapay: Optional[str] = Field(default=None, max_length=80)
+    is_free_trial_active: Optional[bool] = None
+    free_trial_days: Optional[int] = Field(default=None, ge=1)
 
 
 class SubscribeBrandRequest(BaseModel):

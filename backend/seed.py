@@ -297,27 +297,6 @@ def seed():
         ]
         db.add_all(bazaars)
 
-        notifications = [
-            Notification(
-                user_id=None,
-                title="بازار جديد قريباً",
-                body="Bazaar X في جامعة القاهرة بعد أسبوعين — سجّل الآن!",
-                type="bazaar",
-            ),
-            Notification(
-                user_id=None,
-                title="ورشة التصوير",
-                body="تذكير: ورشة تصوير المنتجات متاحة للحجز.",
-                type="workshop",
-            ),
-            Notification(
-                user_id=None,
-                title="تحديث المنصة",
-                body="أضفنا قسم أحدث المنتجات وروابط QR للبراندات.",
-                type="update",
-            ),
-        ]
-        db.add_all(notifications)
         db.commit()
         print("Seed completed successfully.")
         print("Demo logins (password: password123):")
