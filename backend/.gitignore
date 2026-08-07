@@ -3,5 +3,10 @@ __pycache__/
 *.pyc
 .venv/
 venv/
-.env.local
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite3
+serviceAccountKey.json
 *.egg-info/

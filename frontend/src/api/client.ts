@@ -1,4 +1,4 @@
-const API_BASE = ''
+const API_BASE = import.meta.env.VITE_API_URL || ''
 
 function getToken(): string | null {
   return localStorage.getItem('xhub_token')
@@ -43,6 +43,7 @@ export function setToken(token: string | null) {
 
 export function mediaUrl(url?: string | null): string {
   if (!url) return 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=400&q=80'
-  if (url.startsWith('http')) return url
+  if (url.startsWith('http://') || url.startsWith('https://')) return url
+  if (API_BASE && url.startsWith('/')) return `${API_BASE}${url}`
   return url
 }
